@@ -2,7 +2,7 @@
   "expo": {
     "name": "Skippr",
     "slug": "profpl",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "skippr",
@@ -44,7 +44,9 @@
       [
         "expo-font",
         {
-          "fonts": ["./assets/fonts/RobotoCondensed-ExtraBold.ttf"]
+          "fonts": [
+            "./assets/fonts/RobotoCondensed-ExtraBold.ttf"
+          ]
         }
       ],
       "expo-background-task",
@@ -80,6 +82,12 @@
       "eas": {
         "projectId": "63fe5f15-4a09-41e2-b1b2-66ef1961745d"
       }
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/63fe5f15-4a09-41e2-b1b2-66ef1961745d"
     }
   }
 }

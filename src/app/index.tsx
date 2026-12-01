@@ -136,6 +136,8 @@ const LIVE_REFRESH_MS = 60_000;
 const HOME_WAIT_MS = 6000;
 // The longest a page waits for its data before opening anyway.
 const OPEN_WAIT_MS = 20_000;
+// After a tab switch, the page is made visible by now whatever happened.
+const SWITCH_SETTLE_MS = 1500;
 const STORAGE_LOGGED_IN = "profpl_is_logged_in";
 // Set once the app has asked for notification permission, so it asks only once.
 const STORAGE_NOTIF_PROMPTED = "profpl_notifications_prompted";
@@ -996,6 +998,28 @@ export default function Index() {
   const restartWeb = () => {
     webReady.current = false;
     setWebKey((k) => k + 1);
+  };
+  // On a phone short of memory the OS kills the page again as soon as it is
+  // back: restarting it at once each time would keep the phone busy for
+  // nothing, so each death soon after the last waits longer (up to a minute).
+  const webDeaths = useRef({ count: 0, last: 0 });
+  const webRestartTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (webRestartTimer.current) clearTimeout(webRestartTimer.current);
+    },
+    [],
+  );
+  const onWebDied = () => {
+    const deaths = webDeaths.current;
+    deaths.count = Date.now() - deaths.last < 120_000 ? deaths.count + 1 : 1;
+    deaths.last = Date.now();
+    webReady.current = false;
+    if (webRestartTimer.current) clearTimeout(webRestartTimer.current);
+    webRestartTimer.current = setTimeout(
+      restartWeb,
+      deaths.count === 1 ? 0 : Math.min(60_000, 2000 * 2 ** deaths.count),
+    );
   };
 
   const handleLogout = () => {
@@ -2535,6 +2559,24 @@ export default function Index() {
     if (a) swap(a, r);
   };
 
+  // The page actually on screen. Read by the switch below instead of `mode`
+  // itself: its animation ends later, and a handler drawn for an earlier page
+  // can still run (the Back button's is only renewed after paint), so the
+  // `mode` they remember may be out of date. Going by that, a switch to the
+  // page already showing waited for a change that never came, and the page
+  // stayed faded out for good.
+  const shownMode = useRef<Mode>(mode);
+  useLayoutEffect(() => {
+    shownMode.current = mode;
+  }, [mode]);
+
+  // The page at rest: fully visible, in place. Whatever happened to a
+  // switch's animation, the page must never be left invisible.
+  const settlePage = () => {
+    modeTransitionOpacity.setValue(1);
+    modeTransitionX.setValue(0);
+  };
+
   // The new page, once built, slides a short way in from its side and fades
   // up. Started from a layout effect, so it never runs on the old page.
   const slideInPage = () => {
@@ -2542,32 +2584,78 @@ export default function Index() {
     if (from == null) return;
     pendingSlide.current = null;
     modeTransitionX.setValue(from);
-    Animated.parallel([
-      Animated.timing(modeTransitionOpacity, {
-        toValue: 1,
-        duration: 240,
-        easing: Easing.bezier(0.22, 1, 0.36, 1),
-        useNativeDriver: true,
-      }),
-      Animated.timing(modeTransitionX, {
-        toValue: 0,
-        duration: 320,
-        easing: Easing.bezier(0.22, 1, 0.36, 1),
-        useNativeDriver: true,
-      }),
-    ]).start();
+    // Not stopped together: one being cut short must not freeze the other.
+    Animated.parallel(
+      [
+        Animated.timing(modeTransitionOpacity, {
+          toValue: 1,
+          duration: 240,
+          easing: Easing.bezier(0.22, 1, 0.36, 1),
+          useNativeDriver: true,
+        }),
+        Animated.timing(modeTransitionX, {
+          toValue: 0,
+          duration: 320,
+          easing: Easing.bezier(0.22, 1, 0.36, 1),
+          useNativeDriver: true,
+        }),
+      ],
+      { stopTogether: false },
+    ).start();
   };
   // The animated values never change; mode is what triggers it.
   useLayoutEffect(slideInPage, [mode, modeTransitionOpacity, modeTransitionX]);
 
+  // Shows the page a switch was heading for: built, if it isn't already.
+  const finishSwitch = (m: Mode, slideFrom: number) => {
+    switchTarget.current = null;
+    pendingSlide.current = slideFrom;
+    // Also when it is already showing: another page may still be on its way
+    // in from an earlier tap, and this one replaces it.
+    setMode(m);
+    setTransferStatsVisible(m === "transfers");
+    // Already built (tapped away and back quickly): slide it back in.
+    if (m === shownMode.current) slideInPage();
+  };
+
+  // Safety net: some time after any switch, with none under way, the page is
+  // made visible whatever became of its animation (a phone can lose an
+  // animation's end, e.g. when the app leaves the screen halfway).
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settleLater = () => {
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => {
+      settleTimer.current = null;
+      const target = switchTarget.current;
+      if (target !== null) finishSwitch(target, 0);
+      settlePage();
+    }, SWITCH_SETTLE_MS);
+  };
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active" && switchTarget.current === null) settlePage();
+    });
+    return () => {
+      subscription.remove();
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+    };
+    // Only uses refs and the animated values, which never change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const switchMode = (m: Mode) => {
-    if (m === mode && switchTarget.current === null) return;
+    if (m === shownMode.current && switchTarget.current === null) {
+      // Already here: nothing to change, but a tap always brings it into view.
+      if (pendingSlide.current === null) settlePage();
+      return;
+    }
     // Slide in from the side the new tab sits on in the bottom bar.
-    const fromRight = TAB_ORDER.indexOf(m) > TAB_ORDER.indexOf(mode);
+    const fromRight = TAB_ORDER.indexOf(m) > TAB_ORDER.indexOf(shownMode.current);
     switchTarget.current = m;
     setPendingChip(null);
     setSelectedPos(null);
     setPlayerSheetOpen(false);
+    settleLater();
 
     // 1. The current page fades out quickly, drifting away from the new tab.
     //    It must be gone before the new page is built: otherwise the old
@@ -2590,16 +2678,8 @@ export default function Index() {
     ]).start(({ finished }) => {
       // Another tab was tapped meanwhile: that switch takes over.
       if (!finished || switchTarget.current !== m) return;
-      switchTarget.current = null;
       // 2. Build the new page while nothing shows; 3. it slides in after.
-      pendingSlide.current = fromRight ? 36 : -36;
-      if (m === mode) {
-        // Back to the page already built (tapped away and back quickly).
-        slideInPage();
-      } else {
-        setMode(m);
-        setTransferStatsVisible(m === "transfers");
-      }
+      finishSwitch(m, fromRight ? 36 : -36);
     });
   };
 
@@ -2902,8 +2982,8 @@ export default function Index() {
             /^https:\/\/fantasy\.premierleague\.com([/?#]|$)/.test(request.url) ||
             request.url.startsWith("about:")
           }
-          onRenderProcessGone={restartWeb}
-          onContentProcessDidTerminate={restartWeb}
+          onRenderProcessGone={onWebDied}
+          onContentProcessDidTerminate={onWebDied}
           sharedCookiesEnabled
           thirdPartyCookiesEnabled
         />
@@ -3902,6 +3982,7 @@ export default function Index() {
                 selected={activeBottomTab === "lineup"}
                 onPressIn={() => setActiveBottomTab("lineup")}
                 onPress={() => {
+                  cancelOpening();
                   setActiveMember(null);
                   setShowSeason(false);
                   setShowCareer(false);
@@ -3925,6 +4006,7 @@ export default function Index() {
                 selected={activeBottomTab === "transfers"}
                 onPressIn={() => setActiveBottomTab("transfers")}
                 onPress={() => {
+                  cancelOpening();
                   setActiveMember(null);
                   setShowSeason(false);
                   setShowCareer(false);
@@ -3948,6 +4030,7 @@ export default function Index() {
                 selected={mode === "leagues"}
                 onPressIn={() => setActiveBottomTab("leagues")}
                 onPress={() => {
+                  cancelOpening();
                   setActiveMember(null);
                   setShowSeason(false);
                   setShowCareer(false);
@@ -3971,6 +4054,7 @@ export default function Index() {
                 selected={mode === "more"}
                 onPressIn={() => setActiveBottomTab("more")}
                 onPress={() => {
+                  cancelOpening();
                   setActiveMember(null);
                   setShowSeason(false);
                   setShowCareer(false);

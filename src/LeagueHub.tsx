@@ -299,10 +299,20 @@ export function LeagueHub({
           </View>
           {leagues.length > 0 && (
             <>
-              {/* One type of league at a time; the tabs switch between them. */}
+              {/* One type of league at a time; the tabs switch between them.
+                  On a raised bar across the full width, so they're seen as
+                  the way to the other leagues. */}
               <View
                 accessibilityRole="tablist"
-                style={{ flexDirection: "row", marginTop: 22, borderBottomWidth: 1, borderBottomColor: UI.line }}
+                style={{
+                  flexDirection: "row",
+                  marginTop: 16,
+                  borderRadius: 12,
+                  overflow: "hidden",
+                  backgroundColor: UI.surface,
+                  borderWidth: 1,
+                  borderColor: "rgba(255, 255, 255, 0.1)",
+                }}
               >
                 {LEAGUE_SECTIONS.map((section) => {
                   const active = section.category === shownCategory;
@@ -314,11 +324,33 @@ export function LeagueHub({
                       accessibilityRole="tab"
                       accessibilityState={{ selected: active }}
                       accessibilityLabel={`${section.title}, ${count} ${count === 1 ? "league" : "leagues"}`}
-                      hitSlop={{ top: 8, bottom: 4 }}
-                      style={{ marginRight: 20, paddingBottom: 10 }}
+                      style={({ pressed }) => ({
+                        // Shares the width by label length, so all three fit.
+                        flexGrow: 1,
+                        flexShrink: 1,
+                        height: 46,
+                        paddingHorizontal: 6,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        backgroundColor: active
+                          ? THEME.accentSoft
+                          : pressed
+                            ? "rgba(255, 255, 255, 0.06)"
+                            : "transparent",
+                      })}
                     >
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                        <Text style={{ color: active ? UI.ink : UI.muted, fontSize: 14, fontWeight: active ? "700" : "500" }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, maxWidth: "100%" }}>
+                        <Text
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.8}
+                          style={{
+                            flexShrink: 1,
+                            color: active ? UI.ink : UI.soft,
+                            fontSize: 14,
+                            fontWeight: active ? "800" : "600",
+                          }}
+                        >
                           {section.title}
                         </Text>
                         <View
@@ -329,14 +361,14 @@ export function LeagueHub({
                             borderRadius: 9,
                             alignItems: "center",
                             justifyContent: "center",
-                            backgroundColor: active ? THEME.accentSoft : "rgba(255, 255, 255, 0.06)",
+                            backgroundColor: active ? THEME.accent : "rgba(255, 255, 255, 0.1)",
                             borderWidth: 1,
-                            borderColor: active ? THEME.accentLine : "rgba(255, 255, 255, 0.08)",
+                            borderColor: active ? THEME.accent : "rgba(255, 255, 255, 0.12)",
                           }}
                         >
                           <Text
                             style={{
-                              color: active ? THEME.accent : UI.muted,
+                              color: active ? THEME.onAccent : UI.soft,
                               fontSize: 10.5,
                               fontWeight: "700",
                               fontVariant: ["tabular-nums"],
@@ -351,9 +383,9 @@ export function LeagueHub({
                           position: "absolute",
                           left: 0,
                           right: 0,
-                          bottom: -1,
-                          height: 2,
-                          backgroundColor: active ? UI.ink : "transparent",
+                          bottom: 0,
+                          height: 3,
+                          backgroundColor: active ? THEME.accent : "transparent",
                         }}
                       />
                     </Pressable>

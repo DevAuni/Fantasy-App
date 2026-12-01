@@ -283,6 +283,9 @@ function computeMetrics(
 const SHIELD_RATIO = 1.0;
 // Tall enough for the difficulty bars and one line of text under them.
 const SHIELD_FOOTER = 0.34;
+// Cards take this much of the room there is for them, so they stand a little
+// apart instead of filling every row.
+const SHIELD_FILL = 0.94;
 function shieldSize(metrics: PitchMetrics, compact: boolean, benched: boolean) {
   // (Compact pitches used to shrink cards by 6%; no longer, so Home and
   // Transfers cards are as wide as the Points page's for the same room.)
@@ -292,7 +295,7 @@ function shieldSize(metrics: PitchMetrics, compact: boolean, benched: boolean) {
   void benched;
   const ratio = SHIELD_RATIO + SHIELD_FOOTER;
   const byHeight = metrics.rowSpace != null ? metrics.rowSpace / ratio : Infinity;
-  const width = Math.round(clamp(Math.min(ideal, byHeight), 40, 108));
+  const width = Math.round(clamp(Math.min(ideal, byHeight) * SHIELD_FILL, 40, 108));
   const face = Math.round(width * SHIELD_RATIO);
   const height = Math.round(width * ratio);
   return { width, height, face, footer: height - face };
@@ -2540,9 +2543,11 @@ export function Pitch({
   }, [measured]);
   // Ready to show apart from the size (avatars settled or waited long enough).
   const waitingForSize = useRef(false);
-  const showSquad = useCallback(() => {
+  // `force`: show them even if the size never arrived (better at a guessed
+  // size than not at all).
+  const showSquad = useCallback((force = false) => {
     if (revealed.current) return;
-    if (!measuredRef.current) {
+    if (!force && !measuredRef.current) {
       waitingForSize.current = true;
       return;
     }
@@ -2552,7 +2557,10 @@ export function Pitch({
       duration: 220,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
-    }).start();
+    }).start(({ finished }) => {
+      // Cut short (not by hiding them again): show them outright.
+      if (!finished && revealed.current) reveal.setValue(1);
+    });
   }, [reveal]);
   const onAvatarSettled = useCallback(() => {
     settledCount.current += 1;
@@ -2563,7 +2571,7 @@ export function Pitch({
     if (picks.length === 0 || settledCount.current >= picks.length) showSquad();
   }, [picks.length, showSquad]);
   useEffect(() => {
-    const timer = setTimeout(showSquad, REVEAL_TIMEOUT_MS);
+    const timer = setTimeout(() => showSquad(true), REVEAL_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [showSquad]);
   // Switched to a page whose size isn't known yet (its first visit): hide the
@@ -2583,7 +2591,7 @@ export function Pitch({
     reveal.setValue(0);
     // The new measurement comes within a frame or two (if the size changed
     // at all); always show the players again shortly after.
-    const timer = setTimeout(showSquad, 300);
+    const timer = setTimeout(() => showSquad(true), 300);
     return () => clearTimeout(timer);
   }, [layoutKey, reveal, showSquad]);
   // The size has just been measured: show the squad if it was only waiting
