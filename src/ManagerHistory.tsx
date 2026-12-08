@@ -237,6 +237,14 @@ export function ManagerHistory({
     selectedGwData?.finished && currentData?.history.points != null
       ? currentData.history.points
       : (live?.total ?? 0);
+  // The season total up to the gameweek shown. FPL's own total lags while a
+  // gameweek is in play, so swap its gameweek points for the live ones.
+  const history = currentData?.history;
+  const seasonTotal =
+    history?.totalPoints != null ? history.totalPoints - (history.points ?? 0) + totalPts : null;
+  const latestEvent = gameweeks.filter((gw) => gw.finished || gw.isCurrent).pop()?.id;
+  const seasonTotalLabel =
+    latestEvent == null || shownEvent >= latestEvent ? "Total" : `Total after GW ${shownEvent}`;
   const showBlankSquad =
     showBlankSquadOnError &&
     !loading &&
@@ -383,6 +391,19 @@ export function ManagerHistory({
                 style={{ color: THEME.muted, fontSize: 12, marginTop: 1 }}
               >
                 {managerName}
+              </Text>
+            )}
+            {seasonTotal != null && (
+              <Text
+                numberOfLines={1}
+                accessibilityLabel={`${seasonTotalLabel}: ${seasonTotal} points`}
+                style={{ color: THEME.soft, fontSize: 12, marginTop: 3 }}
+              >
+                {`${seasonTotalLabel} `}
+                <Text style={{ color: "#ffd400", fontWeight: "700", fontVariant: ["tabular-nums"] }}>
+                  {seasonTotal.toLocaleString("en-US")}
+                </Text>
+                {" pts"}
               </Text>
             )}
           </View>
@@ -670,10 +691,10 @@ function GameweekStats({
   const top = highest != null && highest > 0 ? String(highest) : "—";
   const canOpen = !!onOpenHighest && top !== "—";
   const label = {
-    color: THEME.muted,
+    color: THEME.soft,
     fontSize: 6.5,
     lineHeight: 8,
-    fontWeight: "500" as const,
+    fontWeight: "600" as const,
     letterSpacing: 1.2,
     includeFontPadding: false,
   };

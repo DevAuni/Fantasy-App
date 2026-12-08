@@ -223,6 +223,21 @@ export type LeagueStandings = {
     has_next: boolean;
     results: LeagueStanding[];
   };
+  // Managers who joined but aren't ranked yet: FPL only moves them into
+  // standings once the next gameweek's points are calculated.
+  new_entries?: {
+    page: number;
+    has_next: boolean;
+    results: LeagueNewEntry[];
+  };
+};
+
+export type LeagueNewEntry = {
+  entry: number;
+  entry_name: string;
+  player_first_name: string;
+  player_last_name: string;
+  joined_time?: string;
 };
 export type MemberPick = {
   id: number;
@@ -765,6 +780,19 @@ export function buildLeagueActionJs(action: LeagueAction) {
         ? "leagues-classic/" + action.league.id + "/standings/?page_standings=" + action.page
         : "leagues-h2h/" + action.league.id + "/standings/?page_standings=" + action.page;
       const data = await request(path, "GET", undefined, true);
+      // Members who joined but aren't ranked yet come 50 to a page; read them
+      // all. Not in FPL's own leagues (Overall, countries...): thousands join those.
+      const newEntries = data && data.new_entries;
+      if (action.league.league_type !== "s" && newEntries && newEntries.has_next) {
+        const all = [...(newEntries.results || [])];
+        for (let page = 2; page <= 20; page++) {
+          const more = await request(path + "&page_new_entries=" + page, "GET", undefined, true);
+          const next = more && more.new_entries;
+          all.push(...((next && next.results) || []));
+          if (!next || !next.has_next) break;
+        }
+        data.new_entries = { ...newEntries, has_next: false, results: all };
+      }
       // Echo what was asked for so a slow response can't land on another league.
       send({
         leagueAction: "standings",

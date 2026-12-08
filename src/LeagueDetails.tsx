@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, AppState, Pressable, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Pressable, Share, Text, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import type { FplLeague, Gameweek, H2hMatch, LeagueStanding, LeagueStandings } from "./fpl";
 import { AppSymbol } from "./AppSymbol";
 import { Divider, Group, Heading, MINE_BAND, MovementBadge, Segmented, Stats, TABLE, TextButton, LEAGUE_UI as UI } from "./leagueUi";
@@ -141,6 +142,107 @@ export function LeagueDetailsHeader({ name, onBack }: { name: string; onBack: ()
   );
 }
 
+// FPL's own join link: opening it while signed in joins the league.
+const joinLink = (code: string) => `https://fantasy.premierleague.com/leagues/auto-join/${code}`;
+
+function InviteAction({
+  label,
+  icon,
+  onPress,
+  a11y,
+}: {
+  label: string;
+  icon: Parameters<typeof AppSymbol>[0]["name"];
+  onPress: () => void;
+  a11y: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={a11y}
+      accessibilityLiveRegion="polite"
+      style={({ pressed }) => ({
+        flex: 1,
+        height: 40,
+        borderRadius: 10,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 6,
+        borderWidth: 1,
+        borderColor: "rgba(255, 255, 255, 0.14)",
+        backgroundColor: pressed ? "rgba(255, 255, 255, 0.06)" : "transparent",
+      })}
+    >
+      <AppSymbol name={icon} color={UI.ink} size={16} />
+      <Text style={{ color: UI.ink, fontSize: 13.5, fontWeight: "600" }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+// The league's invite code, with buttons to copy it and to send the join
+// link through any messaging app (the phone's share sheet).
+function InviteBox({ code, leagueName }: { code: string; leagueName: string }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const copy = () => {
+    Clipboard.setStringAsync(code)
+      .then(() => {
+        setCopied(true);
+        if (timer.current) clearTimeout(timer.current);
+        timer.current = setTimeout(() => setCopied(false), 1600);
+      })
+      // Couldn't reach the clipboard: the user can retry.
+      .catch(() => {});
+  };
+  const share = () => {
+    const link = joinLink(code);
+    Share.share(
+      {
+        message: `Join my FPL league "${leagueName}": ${link}\nOr enter the code ${code} under Leagues → Join a league.`,
+        title: `Join ${leagueName}`,
+      },
+      { dialogTitle: "Share league invite" },
+      // Closed without sharing, or no app to share to: nothing to do.
+    ).catch(() => {});
+  };
+  return (
+    <View style={{ marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: UI.surface }}>
+      <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, marginBottom: 10 }}>
+        <Text style={{ color: UI.soft, fontSize: 12 }}>Invite code</Text>
+        <Text selectable style={{ color: UI.ink, fontSize: 16, fontWeight: "700", letterSpacing: 1 }}>
+          {code}
+        </Text>
+      </View>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <InviteAction
+          label={copied ? "Copied" : "Copy code"}
+          icon={
+            copied
+              ? { ios: "checkmark", android: "check", web: "check" }
+              : { ios: "doc.on.doc", android: "content_copy", web: "content_copy" }
+          }
+          onPress={copy}
+          a11y={copied ? "Invite code copied" : `Copy invite code ${code}`}
+        />
+        <InviteAction
+          label="Share link"
+          icon={{ ios: "square.and.arrow.up", android: "share", web: "share" }}
+          onPress={share}
+          a11y="Share the league's join link"
+        />
+      </View>
+    </View>
+  );
+}
+
 function Tabs({ tabs, tab, onChange }: { tabs: Tab[]; tab: Tab; onChange: (tab: Tab) => void }) {
   return (
     <Segmented
@@ -195,6 +297,15 @@ export function LeagueDetails({
   const classicTabs: Tab[] = ["standings", ...(league.has_cup ? (["cup"] as Tab[]) : [])];
   const tabs: Tab[] | null = isH2h ? ["standings", "matches"] : classicTabs.length > 1 ? classicTabs : null;
   const rows = standings?.standings?.results ?? [];
+  // Joined but not ranked until the next gameweek is scored; skip anyone
+  // already in the table.
+  const rankedIds = new Set(rows.map((r) => r.entry));
+  // FPL sends them with every standings page; list them on the first only.
+  // FPL's own leagues (Overall, countries...) gain thousands of strangers.
+  const newEntries =
+    (standings?.standings?.page ?? 1) > 1 || league.league_type === "s"
+      ? []
+      : (standings?.new_entries?.results ?? []).filter((e) => !rankedIds.has(e.entry));
   const live = (row: LeagueStanding) => withLivePoints(row, league, liveEventId, liveEventPoints, latestGameweek);
 
   // Own row: the current page first, then the remembered row from an earlier
@@ -205,9 +316,11 @@ export function LeagueDetails({
   const ownRank = ownRow?.rank || league.entry_rank || null;
   const ownLastRank = ownRow ? ownRow.last_rank : league.entry_last_rank;
   const ownTotal = ownLive ? ownLive.total : !isH2h && countsFromGw1 ? userTotalPoints : null;
+  // A league that hasn't started scoring yet: this week's points don't count in it.
+  const leagueStarted = (league.start_event ?? 1) <= latestGameweek;
   const ownEventPoints = ownLive
     ? ownLive.event_total
-    : !isH2h && liveEventId === latestGameweek
+    : !isH2h && leagueStarted && liveEventId === latestGameweek
       ? liveEventPoints
       : null;
   const ownMove = ownRank ? movement(ownRank, ownLastRank) : "same";
@@ -252,18 +365,14 @@ export function LeagueDetails({
         }
       />
 
-      {league.entry_can_invite && (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
-          {inviteCode ? (
-            <Text selectable style={{ color: UI.soft, fontSize: 12 }}>
-              {"Invite code  "}
-              <Text style={{ color: UI.ink, fontWeight: "700", letterSpacing: 0.5 }}>{inviteCode}</Text>
-            </Text>
-          ) : (
+      {league.entry_can_invite &&
+        (inviteCode ? (
+          <InviteBox code={inviteCode} leagueName={standings?.league?.name ?? league.name} />
+        ) : (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
             <TextButton label="Show invite code" disabled={loading} onPress={onGetInviteCode} color={UI.good} />
-          )}
-        </View>
-      )}
+          </View>
+        ))}
 
       {!!error && <Text style={{ color: UI.bad, marginTop: 12, fontSize: 12, lineHeight: 18 }}>{error}</Text>}
 
@@ -272,12 +381,57 @@ export function LeagueDetails({
         <View>
           {loading && !standings && <ActivityIndicator color={UI.soft} style={{ marginTop: 20 }} />}
 
-          {standings && rows.length === 0 && (
+          {standings && rows.length === 0 && newEntries.length === 0 && (
             <Text style={{ color: UI.muted, fontSize: 12, textAlign: "center", paddingVertical: 24 }}>
               {isH2h
                 ? "The table appears once this league's first gameweek has been played."
                 : "No teams are ranked in this league yet."}
             </Text>
+          )}
+
+          {newEntries.length > 0 && (
+            <>
+              <Heading>{`New members · ${newEntries.length}${standings?.new_entries?.has_next ? "+" : ""}`}</Heading>
+              <Group>
+                {newEntries.map((e, index) => {
+                  const isUser = e.entry === userEntryId;
+                  const manager = `${e.player_first_name ?? ""} ${e.player_last_name ?? ""}`.trim();
+                  return (
+                    <View key={e.entry} style={{ paddingHorizontal: 6, paddingTop: index === 0 ? 6 : 0, paddingBottom: index === newEntries.length - 1 ? 6 : 0 }}>
+                      <Pressable
+                        onPress={() => onViewMember(e.entry, latestGameweek, e.entry_name || manager, manager)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${e.entry_name || manager}, joined, not ranked yet${isUser ? ", your team" : ""}. View team`}
+                        style={({ pressed }) => ({
+                          flexDirection: "row",
+                          alignItems: "center",
+                          paddingHorizontal: 12,
+                          paddingVertical: TABLE.rowPaddingV,
+                          borderRadius: 12,
+                          ...(isUser ? MINE_BAND : null),
+                          opacity: pressed ? 0.7 : 1,
+                        })}
+                      >
+                        <View style={{ flex: 1, paddingRight: 8 }}>
+                          <Text numberOfLines={1} style={TABLE.name}>
+                            {e.entry_name || manager}
+                          </Text>
+                          {!!manager && (
+                            <Text numberOfLines={1} style={isUser ? { ...TABLE.sub, color: UI.soft } : TABLE.sub}>
+                              {manager}
+                            </Text>
+                          )}
+                        </View>
+                      </Pressable>
+                      {index < newEntries.length - 1 && <Divider inset={12} />}
+                    </View>
+                  );
+                })}
+              </Group>
+              <Text style={{ color: UI.muted, fontSize: 11, lineHeight: 16, marginTop: 6, marginLeft: 2, marginBottom: rows.length > 0 ? 12 : 0 }}>
+                {"New members are ranked once the next gameweek's points are in. Tap a team to see its squad."}
+              </Text>
+            </>
           )}
 
           {rows.length > 0 && (

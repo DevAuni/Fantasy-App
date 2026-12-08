@@ -41,8 +41,8 @@ export function PointsBadge({ points, gameweek, live = false, season, minSize, b
         minWidth: Math.max(44, minSize?.width ?? 0),
         minHeight: minSize?.height,
         paddingHorizontal: 9,
-        paddingTop: 5,
-        paddingBottom: 5,
+        paddingTop: 7,
+        paddingBottom: 7,
         borderRadius: 10,
         alignItems: "center",
         justifyContent: "center",
@@ -80,7 +80,7 @@ export function PointsBadge({ points, gameweek, live = false, season, minSize, b
           fontSize: 18,
           lineHeight: 21,
           fontWeight: "700",
-          marginTop: 1,
+          marginTop: 4,
           fontVariant: ["tabular-nums"],
           includeFontPadding: false,
         }}
@@ -88,16 +88,16 @@ export function PointsBadge({ points, gameweek, live = false, season, minSize, b
         {points == null ? "—" : formatPoints(points)}
       </Text>
 
-      <View style={{ width: 12, height: 2, borderRadius: 1, backgroundColor: THEME.accent, marginTop: 2 }} />
+      <View style={{ width: 12, height: 2, borderRadius: 1, backgroundColor: THEME.accent, marginTop: 4 }} />
 
       <Text
         maxFontSizeMultiplier={1.2}
         style={{
-          color: THEME.muted,
+          color: THEME.soft,
           fontSize: 6.5,
-          fontWeight: "500",
+          fontWeight: "600",
           letterSpacing: 1.3,
-          marginTop: 2,
+          marginTop: 4,
           includeFontPadding: false,
         }}
       >

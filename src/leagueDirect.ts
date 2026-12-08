@@ -56,7 +56,20 @@ export async function runLeagueActionDirect(action: DirectLeagueAction, token: s
 
   if (action.action === "standings") {
     const kind = action.league.kind === "classic" ? "leagues-classic" : "leagues-h2h";
-    const data = await getJson(`${kind}/${action.league.id}/standings/?page_standings=${action.page}`, token);
+    const base = `${kind}/${action.league.id}/standings/?page_standings=${action.page}`;
+    const data = await getJson(base, token);
+    // Members who joined but aren't ranked yet come 50 to a page; read them
+    // all. Not in FPL's own leagues (Overall, countries...): thousands join those.
+    const newEntries = data?.new_entries;
+    if (action.league.league_type !== "s" && newEntries?.has_next) {
+      const all: unknown[] = [...(newEntries.results ?? [])];
+      for (let page = 2; page <= 20; page++) {
+        const more = (await getJson(`${base}&page_new_entries=${page}`, token))?.new_entries;
+        all.push(...(more?.results ?? []));
+        if (!more?.has_next) break;
+      }
+      data.new_entries = { ...newEntries, has_next: false, results: all };
+    }
     return {
       leagueAction: "standings",
       leagueId: action.league.id,

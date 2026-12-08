@@ -9,42 +9,85 @@ const KEY = "profpl_following";
 
 export type Followed = { entry: number; teamName: string; managerName: string };
 
+type Change = (current: Followed[]) => Followed[];
+
 let list: Followed[] = [];
+// True once the saved list has been read. Until then nothing is written, so
+// a slow or failed read can never replace the saved list with a shorter one.
 let loaded = false;
+let loading: Promise<Followed[]> | null = null;
+// Follows and unfollows made before the saved list was read; applied on top
+// of it once it is.
+let pending: Change[] = [];
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
-// Read once at launch; the page and the follow buttons draw from memory.
-export async function loadFollowing(): Promise<Followed[]> {
-  if (loaded) return list;
-  try {
-    const raw = await AsyncStorage.getItem(KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    list = Array.isArray(parsed)
-      ? parsed.filter((item): item is Followed => typeof item?.entry === "number")
-      : [];
-  } catch {
-    list = [];
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// The saved list, or null if storage could not be read (tried a few times).
+async function readSaved(): Promise<Followed[] | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let raw: string | null;
+    try {
+      raw = await AsyncStorage.getItem(KEY);
+    } catch {
+      await wait(300 * (attempt + 1));
+      continue;
+    }
+    try {
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed)
+        ? parsed.filter((item): item is Followed => typeof item?.entry === "number")
+        : [];
+    } catch {
+      return []; // unreadable data: nothing to keep
+    }
   }
-  loaded = true;
-  notify();
-  return list;
+  return null;
 }
 
-function save() {
+function write() {
   AsyncStorage.setItem(KEY, JSON.stringify(list)).catch(() => {});
+}
+
+// Read at launch; the page and the follow buttons draw from memory. If the
+// read fails, the next call tries again.
+export function loadFollowing(): Promise<Followed[]> {
+  if (loaded) return Promise.resolve(list);
+  if (!loading) {
+    loading = (async () => {
+      const saved = await readSaved();
+      loading = null;
+      if (saved === null) return list;
+      list = pending.reduce((current, change) => change(current), saved);
+      loaded = true;
+      if (pending.length) {
+        pending = [];
+        write();
+      }
+      notify();
+      return list;
+    })();
+  }
+  return loading;
+}
+
+function apply(change: Change) {
+  list = change(list);
   notify();
+  if (loaded) write();
+  else {
+    pending.push(change);
+    loadFollowing();
+  }
 }
 
 export function follow(team: Followed) {
-  if (list.some((item) => item.entry === team.entry)) return;
-  list = [team, ...list];
-  save();
+  apply((current) => (current.some((item) => item.entry === team.entry) ? current : [team, ...current]));
 }
 
 export function unfollow(entry: number) {
-  list = list.filter((item) => item.entry !== entry);
-  save();
+  apply((current) => current.filter((item) => item.entry !== entry));
 }
 
 const subscribe = (listener: () => void) => {

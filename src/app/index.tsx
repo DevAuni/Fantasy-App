@@ -1553,7 +1553,14 @@ export default function Index() {
 
 
 
-  const joinLeague = (code: string) => {
+  const joinLeague = (input: string) => {
+    // The shared invite carries a link (…/leagues/auto-join/<code>); people
+    // paste the whole thing, so take the code from its end.
+    const code = (input.match(/auto-join\/([A-Za-z0-9]+)/)?.[1] ?? input).trim();
+    if (!code) {
+      setLeagueError("Enter the league's invite code.");
+      return;
+    }
     showDialog(
       "Join this FPL league?",
       "This will add the league to your FPL account.",

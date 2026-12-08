@@ -18,6 +18,8 @@ import { FadeIn } from "./FadeIn";
 import { FplCupCard } from "./FplCupCard";
 import { THEME } from "./theme";
 import { Button, Divider, Field, Group, LEAGUE_UI as UI } from "./leagueUi";
+import { DraggableList } from "./DraggableList";
+import { applyLeagueOrder, leagueKey as orderKey, loadLeagueOrder, moveLeague, saveLeagueOrder } from "./leagueOrder";
 
 const LEAGUE_SECTIONS: { category: LeagueCategory; title: string; hint: string }[] = [
   { category: "classic", title: "Classic", hint: "Ranked by total points" },
@@ -275,7 +277,34 @@ export function LeagueHub({
   const shownCategory =
     category ?? LEAGUE_SECTIONS.find((section) => counts[section.category] > 0)?.category ?? "classic";
   const activeSection = LEAGUE_SECTIONS.find((section) => section.category === shownCategory) ?? LEAGUE_SECTIONS[0];
-  const shownLeagues = leagues.filter((league) => leagueCategory(league) === shownCategory);
+  // The user's own order, kept on the device; holding and dragging a league
+  // changes it.
+  const [order, setOrder] = useState<string[]>([]);
+  useEffect(() => {
+    let active = true;
+    loadLeagueOrder().then((saved) => active && setOrder(saved));
+    return () => {
+      active = false;
+    };
+  }, []);
+  // A league is being dragged: the list mustn't scroll under the finger.
+  const [dragging, setDragging] = useState(false);
+  // Letting go of a dragged league mustn't also open it.
+  const dragEndedAt = useRef(0);
+  const onDragChange = (on: boolean) => {
+    if (!on) dragEndedAt.current = Date.now();
+    setDragging(on);
+  };
+  const tapLeague = (league: FplLeague) => {
+    if (dragging || Date.now() - dragEndedAt.current < 400) return;
+    openLeague(league);
+  };
+  const shownLeagues = applyLeagueOrder(leagues, order).filter((league) => leagueCategory(league) === shownCategory);
+  const move = (from: number, to: number) => {
+    const next = moveLeague(leagues, order, shownLeagues, from, to);
+    setOrder(next);
+    saveLeagueOrder(next);
+  };
 
   const knockout = KNOCKOUT_OPTIONS.find((option) => option.rounds === knockoutRounds) ?? KNOCKOUT_OPTIONS[1];
 
@@ -393,7 +422,9 @@ export function LeagueHub({
                 })}
               </View>
               <Text style={{ color: UI.muted, fontSize: 12, lineHeight: 17, marginTop: 10, marginBottom: 10 }}>
-                {activeSection.hint}
+                {shownLeagues.length > 1
+                  ? `${activeSection.hint}. Hold and drag to put favourites first.`
+                  : activeSection.hint}
               </Text>
             </>
           )}
@@ -422,6 +453,7 @@ export function LeagueHub({
       <ScrollView
         ref={scrollViewRef}
         style={{ flex: 1 }}
+        scrollEnabled={!dragging}
         contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 2, paddingBottom: 80 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -449,7 +481,7 @@ export function LeagueHub({
                   autoCapitalize="none"
                   autoCorrect={false}
                   returnKeyType="go"
-                  onSubmitEditing={() => code.trim() && onJoin(code.trim())}
+                  onSubmitEditing={() => !loading && code.trim() && onJoin(code.trim())}
                 />
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   <Button label="Cancel" onPress={closeForm} />
@@ -461,6 +493,30 @@ export function LeagueHub({
             {actionModal === "create" && (
               <View style={{ marginTop: 12, marginBottom: 18, padding: 16, borderRadius: 12, backgroundColor: UI.surface }}>
                 <Field label="League name" value={name} onChangeText={setName} placeholder="Up to 30 characters" maxLength={30} />
+
+                {/* FPL makes every league a manager creates private; public
+                    leagues are FPL's own, filled with random teams. */}
+                <Text style={{ color: UI.soft, fontSize: 12.5, fontWeight: "600", marginBottom: 6 }}>Privacy</Text>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 8,
+                    height: 44,
+                    paddingHorizontal: 12,
+                    borderRadius: 10,
+                    backgroundColor: "rgba(255, 255, 255, 0.04)",
+                    borderWidth: 1,
+                    borderColor: "rgba(255, 255, 255, 0.12)",
+                    marginBottom: 6,
+                  }}
+                >
+                  <AppSymbol name={{ ios: "lock.fill", android: "lock", web: "lock" }} color={UI.soft} size={16} />
+                  <Text style={{ color: UI.ink, fontSize: 14 }}>Private · invite code only</Text>
+                </View>
+                <Text style={{ color: UI.muted, fontSize: 11.5, lineHeight: 16, marginBottom: 14 }}>
+                  FPL only lets managers create private leagues. Public leagues are run by FPL and filled with random teams.
+                </Text>
 
                 <Text style={{ color: UI.soft, fontSize: 12.5, fontWeight: "600", marginBottom: 6 }}>Type</Text>
                 <View style={{ flexDirection: "row", gap: 8, marginBottom: 6 }}>
@@ -550,15 +606,21 @@ export function LeagueHub({
                 ) : (
                   <FadeIn key={shownCategory} offsetX={0} offsetY={6}>
                     <Group>
-                      {shownLeagues.map((league, index) => (
-                        <LeagueCard
-                          key={`${league.kind}-${league.id}`}
-                          league={league}
-                          first={index === 0}
-                          loading={openingLeague?.id === league.id && openingLeague.kind === league.kind}
-                          onPress={openLeague}
-                        />
-                      ))}
+                      <DraggableList
+                        items={shownLeagues}
+                        keyOf={orderKey}
+                        onMove={move}
+                        onDragChange={onDragChange}
+                        liftedBackground={THEME.surfaceRaised}
+                        renderItem={(league, index) => (
+                          <LeagueCard
+                            league={league}
+                            first={index === 0}
+                            loading={openingLeague?.id === league.id && openingLeague.kind === league.kind}
+                            onPress={tapLeague}
+                          />
+                        )}
+                      />
                     </Group>
                   </FadeIn>
                 )}
