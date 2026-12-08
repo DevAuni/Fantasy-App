@@ -9,7 +9,7 @@
 //
 // Everything comes from data the app already holds: no extra downloads.
 import type { Player, PlayerFixture, Row } from "./fpl";
-import { estimatePoints, withCleanSheetData } from "./gameweekAdvice";
+import { availableLater, estimatePoints, withCleanSheetData } from "./gameweekAdvice";
 
 // Gameweeks looked ahead.
 export const HORIZON = 3;
@@ -59,18 +59,8 @@ export function nextFixtures(fixtures: PlayerFixture[] | undefined, fromEvent: n
   return (fixtures ?? []).filter((f) => f.event >= fromEvent && f.event < fromEvent + HORIZON && !f.finished);
 }
 
-// FPL's availability news is for the next gameweek only. After it, a
-// suspended player is counted back (a ban is usually one match) and an
-// injured one at half (return dates are rarely known); a player who has
-// left or is otherwise unavailable stays out.
-function laterRow(row: Row): Row {
-  if (row.status === "s") return { ...row, status: "a", chance: null };
-  if (row.status === "i") return { ...row, status: "d", chance: 50 };
-  return row;
-}
-
 function pointsAhead(row: Row, fromEvent: number) {
-  const later = laterRow(row);
+  const later = availableLater(row);
   let total = 0;
   for (let event = fromEvent; event < fromEvent + HORIZON; event += 1) {
     total += estimatePoints(event === fromEvent ? row : later, event);

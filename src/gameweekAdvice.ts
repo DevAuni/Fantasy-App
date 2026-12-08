@@ -24,12 +24,21 @@ export type CaptainOption = {
   reasons: string[];
 };
 
+// One gameweek's worth for a chip: the value, a short caption for its tile,
+// and a plain sentence saying why.
+export type ChipWeek = { event: number; value: number; note: string; why: string };
+
 export type ChipReading = {
   key: ChipKey;
   name: string;
   verdict: Verdict;
   headline: string;
   reasons: string[];
+  // The best gameweeks for it from now until it expires (best first), with
+  // the current squad: shown so the timing behind the advice is visible.
+  bestWeeks?: ChipWeek[];
+  // The value the weeks are measured in ("pts" or "starters out").
+  unit?: string;
 };
 
 export type GameweekAdvice = {
@@ -56,6 +65,91 @@ export function fixturesIn(row: Row, event: number) {
 function ruledOut(row: Row) {
   if (row.chance === 0) return true;
   return !!row.status && UNAVAILABLE.has(row.status) && row.chance == null;
+}
+
+// FPL's availability news is for the next gameweek only. After it, a
+// suspended player is counted back (a ban is usually one match) and an
+// injured one at half (return dates are rarely known); a player who has
+// left or is otherwise unavailable stays out.
+export function availableLater(row: Row): Row {
+  if (row.status === "s") return { ...row, status: "a", chance: null };
+  if (row.status === "i") return { ...row, status: "d", chance: 50 };
+  return row;
+}
+
+// ---- The best team for one gameweek (Free Hit) ----
+// FPL's squad rules: 2 keepers, 5 defenders, 5 midfielders, 3 forwards; a
+// starting XI of 1 keeper, 3-5 defenders, 2-5 midfielders and 1-3 forwards;
+// at most 3 players from one club.
+const SQUAD_SLOTS: Record<number, number> = { 1: 2, 2: 5, 3: 5, 4: 3 };
+const XI_MIN: Record<number, number> = { 1: 1, 2: 3, 3: 2, 4: 1 };
+const XI_MAX: Record<number, number> = { 1: 1, 2: 5, 3: 5, 4: 3 };
+
+type Pick = { row: Row; points: number; cost: number };
+
+// The highest-scoring legal XI from these players, by estimate: the best
+// keeper and the formation minimums first, then the best of the rest.
+// (Club limit and budget are checked by the caller.)
+function bestXi(players: Pick[], perClub = Infinity): Pick[] {
+  const sorted = [...players].sort((a, b) => b.points - a.points);
+  const xi: Pick[] = [];
+  const byType: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  const byClub = new Map<number, number>();
+  const take = (pick: Pick) => {
+    xi.push(pick);
+    byType[pick.row.type] += 1;
+    byClub.set(pick.row.teamId, (byClub.get(pick.row.teamId) ?? 0) + 1);
+  };
+  const fits = (pick: Pick, limit: Record<number, number>) =>
+    !xi.includes(pick) && byType[pick.row.type] < limit[pick.row.type] && (byClub.get(pick.row.teamId) ?? 0) < perClub;
+  for (const type of [1, 2, 3, 4]) {
+    for (const pick of sorted) {
+      if (byType[type] >= XI_MIN[type]) break;
+      if (pick.row.type === type && fits(pick, XI_MIN)) take(pick);
+    }
+  }
+  for (const pick of sorted) {
+    if (xi.length >= 11) break;
+    if (fits(pick, XI_MAX)) take(pick);
+  }
+  return xi;
+}
+
+// The best Free Hit XI within the budget (the cheapest bench to complete the
+// squad is paid for first). Greedy, then the priciest point-per-pound picks
+// are swapped for cheaper ones until it fits: close to the best, quickly.
+export function bestOneWeekXi(pool: Pick[], budget: number): Pick[] {
+  // Only players worth starting are weighed: the best 40 of each position.
+  const candidates = [1, 2, 3, 4].flatMap((type) =>
+    pool.filter((p) => p.row.type === type && p.points > 0).sort((a, b) => b.points - a.points).slice(0, 40),
+  );
+  const cheapest = (type: number) =>
+    pool.filter((p) => p.row.type === type).map((p) => p.cost).sort((a, b) => a - b);
+  const benchCost = (xi: Pick[]) =>
+    [1, 2, 3, 4].reduce((sum, type) => {
+      const need = SQUAD_SLOTS[type] - xi.filter((p) => p.row.type === type).length;
+      return sum + cheapest(type).slice(0, need).reduce((a, b) => a + b, 0);
+    }, 0);
+  let xi = bestXi(candidates, 3);
+  const cost = (team: Pick[]) => team.reduce((sum, p) => sum + p.cost, 0) + benchCost(team);
+  for (let guard = 0; guard < 60 && xi.length === 11 && cost(xi) > budget; guard += 1) {
+    // The swap losing the fewest points per £ saved.
+    let swap: { out: Pick; inn: Pick; rate: number } | null = null;
+    const clubs = new Map<number, number>();
+    xi.forEach((p) => clubs.set(p.row.teamId, (clubs.get(p.row.teamId) ?? 0) + 1));
+    for (const out of xi) {
+      for (const inn of candidates) {
+        if (inn.row.type !== out.row.type || inn.cost >= out.cost || xi.includes(inn)) continue;
+        if (inn.row.teamId !== out.row.teamId && (clubs.get(inn.row.teamId) ?? 0) >= 3) continue;
+        const rate = (out.points - inn.points) / (out.cost - inn.cost);
+        if (!swap || rate < swap.rate) swap = { out, inn, rate };
+      }
+    }
+    if (!swap) break;
+    const { out, inn } = swap;
+    xi = xi.map((p) => (p === out ? inn : p));
+  }
+  return xi;
 }
 
 // Points for a clean sheet by position (FPL: keepers and defenders 4,
@@ -257,12 +351,18 @@ export function adviseGameweek({
   chipStatuses,
   activeChip,
   chipWindows,
+  pool,
+  budget,
 }: {
   rows: Row[];
   event: number;
   chipStatuses: Record<string, string>;
   activeChip: string | null;
   chipWindows?: ChipWindow[];
+  // Every player in the game, priced (`buy`), for the Free Hit team; and
+  // what the user could spend on one (bank plus selling prices).
+  pool?: Row[];
+  budget?: number;
 }): GameweekAdvice {
   const formOnly = rows.some((row) => row.ppg == null);
   const option = (row: Row): CaptainOption => {
@@ -272,107 +372,238 @@ export function adviseGameweek({
   };
 
   const starters = rows.filter((row) => row.pos <= 11);
-  const bench = rows.filter((row) => row.pos > 11).sort((a, b) => a.pos - b.pos);
   const ranked = starters.map(option).sort((a, b) => b.expected - a.expected);
   const captains = ranked.slice(0, 3);
   const capRow = starters.find((row) => row.cap);
   const currentCaptain = capRow ? (ranked.find((o) => o.row.id === capRow.id) ?? null) : null;
 
   // ---- Chip readings ----
+  // Each chip is worth more in some gameweeks than others (a double
+  // gameweek, a blank, easy fixtures). Its worth is worked out for every
+  // gameweek from now until it expires, with the current squad, and this
+  // week is compared with the best of the rest: use it now only if no
+  // clearly better week is coming. Later weeks count a little less (the
+  // squad, form and injuries will have moved on by then).
   const readings: Record<ChipKey, Omit<ChipReading, "key" | "name">> = {} as never;
-  const top = captains[0];
+  const lastEvent = (key: ChipKey) => {
+    const window = chipWindows?.find((w) => w.name === key && w.start <= event && event <= w.stop);
+    // Without FPL's windows: the season's two halves.
+    return window?.stop ?? (event <= 19 ? 19 : 38);
+  };
+  const weeksFor = (key: ChipKey) => {
+    const out: number[] = [];
+    for (let e = event; e <= Math.min(38, lastEvent(key)); e += 1) out.push(e);
+    return out;
+  };
+  // The squad as it would stand in a later week (availability news moves on).
+  const rowsAt = (e: number) => (e === event ? rows : rows.map(availableLater));
+  const discount = (e: number) => Math.pow(0.95, e - event);
+  // Plain words for the advice: whole numbers ("about 6 points") and the
+  // match said as a person would ("at home to CHE").
+  const about = (value: number) => Math.max(0, Math.round(value));
+  const matchWords = (row: Row, e: number) => {
+    const fixtures = fixturesIn(row, e);
+    const one_ = (f: PlayerFixture) => (f.venue === "H" ? `at home to ${f.opponent}` : `away at ${f.opponent}`);
+    if (fixtures.length === 0) return "has no game";
+    if (fixtures.length > 1) return `plays twice (${fixtures.map(one_).join(", then ")})`;
+    return one_(fixtures[0]);
+  };
+  const matchShort = (row: Row, e: number) => {
+    const fixtures = fixturesIn(row, e);
+    if (fixtures.length === 0) return "no game";
+    return fixtures.map((f) => `${f.opponent} (${f.venue})`).join(" + ");
+  };
+  const names = (list: string[]) =>
+    list.length <= 1 ? list.join("") : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
 
-  // Triple Captain
-  {
+  // What the chip is worth in gameweek e, and why.
+  const worth = (key: ChipKey, e: number): ChipWeek => {
+    const squad = rowsAt(e);
+    const xi = squad.filter((row) => row.pos <= 11);
+    if (key === "3xc") {
+      // The best captain in the squad that week: Triple Captain adds his
+      // points once more.
+      let best: Row | null = null;
+      let points = 0;
+      squad.forEach((row) => {
+        const value = expectedPoints(row, e);
+        if (value > points) {
+          points = value;
+          best = row;
+        }
+      });
+      const pick = best as Row | null;
+      if (!pick) return { event: e, value: 0, note: "no one plays", why: "none of your players has a game" };
+      return {
+        event: e,
+        value: points,
+        note: `${pick.name}, ${matchShort(pick, e)}`,
+        why: `your best captain is ${pick.name} (${matchWords(pick, e)}), worth about ${about(points)} points`,
+      };
+    }
+    if (key === "bboost") {
+      const bench = squad.filter((row) => row.pos > 11);
+      const total = bench.reduce((sum, row) => sum + expectedPoints(row, e), 0);
+      const twice = bench.filter((row) => fixturesIn(row, e).length > 1).length;
+      const none = bench.filter((row) => fixturesIn(row, e).length === 0 || ruledOut(row)).length;
+      const note = none ? `${none} won't play` : twice ? `${twice} play twice` : "All 4 play";
+      const extra = none
+        ? `, but ${none} of them won't play`
+        : twice
+          ? ` (${twice} of them play twice)`
+          : "";
+      return { event: e, value: total, note, why: `your 4 subs would add about ${about(total)} points${extra}` };
+    }
+    if (key === "freehit") {
+      // Starters with no match (a blank gameweek) or ruled out.
+      const missing = xi.filter((row) => fixturesIn(row, e).length === 0 || ruledOut(row));
+      if (!pool || pool.length === 0 || budget == null) {
+        return {
+          event: e,
+          value: missing.length,
+          note: missing.length ? `${missing.length} of yours out` : "Everyone plays",
+          why: missing.length
+            ? `${missing.length} of your starters can't play (${names(missing.map((row) => row.name))})`
+            : "all your starters have a game",
+        };
+      }
+      // What a one-week team could score over yours: the best XI anyone could
+      // pick within your budget that week (fixtures, doubles, blanks, form
+      // and injuries all count through the estimate), less your best XI.
+      const priced = (row: Row): Pick => ({ row, points: expectedPoints(row, e), cost: row.buy });
+      const mine = bestXi(squad.map(priced));
+      const minePoints = mine.reduce((sum, p) => sum + p.points, 0);
+      const poolAt = e === event ? pool : pool.map(availableLater);
+      const best = bestOneWeekXi(poolAt.map(priced), budget);
+      const bestPoints = best.reduce((sum, p) => sum + p.points, 0);
+      const ids = new Set(squad.map((row) => row.id));
+      const newcomers = best
+        .filter((p) => !ids.has(p.row.id))
+        .sort((a, b) => b.points - a.points)
+        .slice(0, 3)
+        .map((p) => p.row.name);
+      const gain = Math.max(0, bestPoints - minePoints);
+      const out = missing.length ? ` ${missing.length} of your starters can't play that week.` : "";
+      return {
+        event: e,
+        value: gain,
+        note: missing.length ? `${missing.length} of yours out` : newcomers.slice(0, 2).join(", ") || "Your team",
+        why:
+          `a one-week team could score about ${about(gain)} more points than yours` +
+          (newcomers.length ? `, with ${names(newcomers)}` : "") +
+          `.${out}`,
+      };
+    }
+    // Wildcard: players with a problem from that week on (out, poor form,
+    // a hard run of fixtures).
+    const problems = squad.filter((row) => {
+      if (ruledOut(row)) return true;
+      if (row.status === "d") return true;
+      if (row.pos <= 11 && (parseFloat(row.form ?? "") || 0) < 2) return true;
+      const next = (row.fixtures ?? []).filter((f) => f.event >= e && f.event < e + 4 && f.fdr);
+      return next.length >= 3 && next.reduce((sum, f) => sum + (f.fdr ?? 3), 0) / next.length >= 3.7;
+    });
+    return {
+      event: e,
+      value: problems.length,
+      note: `${problems.length} to fix`,
+      why:
+        problems.length === 0
+          ? "none of your players has a problem"
+          : `${problems.length} of your players ${problems.length === 1 ? "has" : "have"} a problem`,
+    };
+  };
+
+  // How much a week must be worth for the chip to be worth playing at all.
+  // Free Hit: with the player pool, points gained over your own XI (a
+  // one-week team usually beats a settled squad by a little every week, so
+  // only a big gain counts); without it, starters missing.
+  const fhByPoints = !!pool && pool.length > 0 && budget != null;
+  const ENOUGH: Record<ChipKey, number> = { "3xc": 8, bboost: 14, freehit: fhByPoints ? 18 : 4, wildcard: 5 };
+  const UNIT: Record<ChipKey, string> = {
+    "3xc": "pts",
+    bboost: "pts",
+    freehit: fhByPoints ? "pts" : "out",
+    wildcard: "issues",
+  };
+  // When it's usually worth playing, in a sentence.
+  const TIP: Record<ChipKey, string> = {
+    "3xc": "Triple Captain is best kept for a week when your captain plays twice, or has a very easy game.",
+    bboost: "Bench Boost is best when all four of your subs play, ideally twice in the same week.",
+    freehit: fhByPoints
+      ? "Free Hit is best kept for a week when many of your players have no game, or lots of teams play twice."
+      : "Free Hit is best kept for a week when 4 or more of your starters can't play.",
+    wildcard: "A Wildcard is best when 5 or more players need replacing.",
+  };
+  const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+  CHIP_ORDER.forEach((key) => {
+    const weeks = weeksFor(key).map((e) => worth(key, e));
+    const now = weeks[0];
+    const later = weeks.slice(1);
+    const left = weeks.length; // gameweeks it can still be played in, this one included
+    const enough = ENOUGH[key];
     const reasons: string[] = [];
     let verdict: Verdict = "save";
-    let headline = "Probably save it";
-    if (top) {
-      const twice = top.fixtures.length > 1;
-      reasons.push(`Best captain option: ${top.row.name}, about ${one(top.expected)} points by our estimate`);
-      if (twice) reasons.push(`${top.row.name} plays twice this gameweek`);
-      reasons.push(`Triple Captain would add about ${one(top.expected)} points over a normal captain`);
-      if ((twice && top.expected >= 7) || top.expected >= 9) {
+    let headline = "Keep it for now";
+
+    if (key === "wildcard") {
+      // A wildcard is about fixing the squad, not one week's score: play it
+      // when enough needs changing, or before it expires with work to do.
+      reasons.push(`${cap(now.why)} (injured, doubtful, out of form or facing tough games).`);
+      if (now.value >= enough) {
         verdict = "consider";
-        headline = "Worth considering";
+        headline = "Worth using now";
+      } else if (left <= 3 && now.value >= 2) {
+        verdict = "consider";
+        headline = "Use it before it runs out";
+        reasons.push(`It runs out after GW ${lastEvent(key)}, so use it to fix these players rather than lose it.`);
       } else {
-        reasons.push("It usually pays most in a double gameweek, or when a captain is estimated 9+ points");
+        reasons.push(TIP.wildcard);
+      }
+    } else {
+      const bestLater = later.reduce<ChipWeek | null>(
+        (top, week) => (!top || week.value * discount(week.event) > top.value * discount(top.event) ? week : top),
+        null,
+      );
+      const laterWorth = bestLater ? bestLater.value * discount(bestLater.event) : 0;
+      reasons.push(`This week: ${now.why}${now.why.endsWith(".") ? "" : "."}`);
+      const laterLine = (week: ChipWeek) => `GW ${week.event} looks better: ${week.why}${week.why.endsWith(".") ? "" : "."}`;
+      // Wait only for a week that is itself worth playing it in: one clearly
+      // better, or this week isn't good enough and that one is.
+      if (
+        bestLater &&
+        bestLater.value >= enough &&
+        (laterWorth > now.value * 1.15 || (now.value < enough && bestLater.value > now.value))
+      ) {
+        headline = `Wait for GW ${bestLater.event}`;
+        reasons.push(laterLine(bestLater));
+      } else if (now.value >= enough) {
+        verdict = "consider";
+        headline = "Use it now";
+        if (bestLater) reasons.push(`No better week is coming before it runs out (GW ${lastEvent(key)}).`);
+      } else if (left <= 2 && bestLater && bestLater.value > now.value) {
+        // The last chance is next week, and it is the better one.
+        headline = `Wait for GW ${bestLater.event}`;
+        reasons.push(laterLine(bestLater));
+      } else if (left <= 2 && now.value > 0) {
+        verdict = "consider";
+        headline = "Use it before it runs out";
+        reasons.push("No better week is left, so it's better to use it than lose it.");
+      } else {
+        reasons.push(TIP[key]);
       }
     }
-    readings["3xc"] = { verdict, headline, reasons };
-  }
 
-  // Bench Boost
-  {
-    const reasons: string[] = [];
-    const benchExpected = bench.map((row) => ({ row, expected: expectedPoints(row, event), fixtures: fixturesIn(row, event) }));
-    const total = benchExpected.reduce((sum, b) => sum + b.expected, 0);
-    const blanks = benchExpected.filter((b) => b.fixtures.length === 0);
-    const out = benchExpected.filter((b) => b.fixtures.length > 0 && ruledOut(b.row));
-    const doubles = benchExpected.filter((b) => b.fixtures.length > 1);
-    reasons.push(`By our estimate, your bench would add about ${one(total)} points`);
-    benchExpected.forEach((b) =>
-      reasons.push(
-        `${b.row.name}: ${b.fixtures.length === 0 ? "no match" : ruledOut(b.row) ? "ruled out" : `${one(b.expected)} pts${b.fixtures.length > 1 ? ", plays twice" : ""}`}`,
-      ),
-    );
-    let verdict: Verdict = "save";
-    let headline = "Probably save it";
-    if (blanks.length || out.length) {
-      reasons.push(`${blanks.length + out.length} bench ${blanks.length + out.length === 1 ? "player won't" : "players won't"} play`);
-    } else if (total >= 14 || doubles.length >= 2) {
-      verdict = "consider";
-      headline = "Worth considering";
-    } else {
-      reasons.push("It usually pays most when all four play, ideally twice, for 14+ points");
-    }
-    readings.bboost = { verdict, headline, reasons };
-  }
-
-  // Free Hit
-  {
-    const reasons: string[] = [];
-    const blanks = starters.filter((row) => fixturesIn(row, event).length === 0);
-    const out = starters.filter((row) => fixturesIn(row, event).length > 0 && ruledOut(row));
-    const missing = blanks.length + out.length;
-    if (blanks.length) reasons.push(`${blanks.length} in your starting XI ${blanks.length === 1 ? "has" : "have"} no match: ${blanks.map((r) => r.name).join(", ")}`);
-    if (out.length) reasons.push(`${out.length} ruled out: ${out.map((r) => r.name).join(", ")}`);
-    if (!missing) reasons.push("Everyone in your starting XI has a match and is available");
-    const consider = missing >= 4;
-    if (!consider) reasons.push("It usually pays most when 4 or more starters can't play");
-    readings.freehit = {
-      verdict: consider ? "consider" : "save",
-      headline: consider ? "Worth considering" : "Probably save it",
-      reasons,
-    };
-  }
-
-  // Wildcard
-  {
-    const reasons: string[] = [];
-    const out = rows.filter(ruledOut);
-    const doubtful = rows.filter((row) => !ruledOut(row) && row.status === "d");
-    const poorForm = starters.filter((row) => !ruledOut(row) && (parseFloat(row.form ?? "") || 0) < 2);
-    const hardRun = rows.filter((row) => {
-      const next = (row.fixtures ?? []).filter((f) => f.event >= event && f.event < event + 4 && f.fdr);
-      if (next.length < 3) return false;
-      return next.reduce((sum, f) => sum + (f.fdr ?? 3), 0) / next.length >= 3.7;
-    });
-    const flagged = new Set([...out, ...doubtful, ...poorForm, ...hardRun].map((row) => row.id));
-    if (out.length) reasons.push(`Ruled out: ${out.map((r) => r.name).join(", ")}`);
-    if (doubtful.length) reasons.push(`Doubtful: ${doubtful.map((r) => r.name).join(", ")}`);
-    if (poorForm.length) reasons.push(`Starters with form under 2.0: ${poorForm.map((r) => r.name).join(", ")}`);
-    if (hardRun.length) reasons.push(`Hard fixtures over the next 4 gameweeks: ${hardRun.map((r) => r.name).join(", ")}`);
-    const consider = flagged.size >= 5;
-    if (!flagged.size) reasons.push("No injuries, poor form or hard runs in your squad");
-    else reasons.push(`${flagged.size} of your 15 players ${flagged.size === 1 ? "has" : "have"} an issue`);
-    if (!consider) reasons.push("It usually pays most when 5 or more players need changing");
-    readings.wildcard = {
-      verdict: consider ? "consider" : "save",
-      headline: consider ? "Worth considering" : "Probably save it",
-      reasons,
-    };
-  }
+    // (Not for the Wildcard: its "worth" counts problems, so its top weeks
+    // would be the worst ones.)
+    const bestWeeks = key === "wildcard" ? [] : [...weeks]
+      .filter((week) => week.value > 0)
+      .sort((a, b) => b.value * discount(b.event) - a.value * discount(a.event))
+      .slice(0, 3)
+      .sort((a, b) => a.event - b.event);
+    readings[key] = { verdict, headline, reasons, bestWeeks, unit: UNIT[key] };
+  });
 
   const chips: ChipReading[] = CHIP_ORDER.map((key) => {
     const name = CHIP_NAMES[key];
@@ -389,17 +620,17 @@ export function adviseGameweek({
       };
     }
     if (activeChip) {
-      return { key, name, verdict: "unavailable", headline: "One chip per gameweek", reasons: [`${CHIP_NAMES[activeChip as ChipKey] ?? "Another chip"} is already active`] };
+      return { key, name, verdict: "unavailable", headline: "One chip per week", reasons: [`You're already playing ${CHIP_NAMES[activeChip as ChipKey] ?? "another chip"} this week.`] };
     }
     const reading = readings[key];
     // Use it or lose it: the chip's window closes soon.
     const window = chipWindows?.find((w) => w.name === key && w.start <= event && event <= w.stop);
     const reasons = [...reading.reasons];
-    if (window && window.stop - event <= 3) {
+    if (window && window.stop - event <= 3 && !reading.headline.includes("runs out")) {
       reasons.unshift(
         window.stop === event
-          ? "This is the last gameweek to use it before it expires"
-          : `Expires after GW ${window.stop}: ${window.stop - event + 1} gameweeks left to use it`,
+          ? "Last chance: it runs out after this week."
+          : `It runs out after GW ${window.stop}, so you have ${window.stop - event + 1} weeks left to use it.`,
       );
     }
     return { key, name, ...reading, reasons };

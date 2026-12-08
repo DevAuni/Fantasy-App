@@ -140,7 +140,6 @@ export function ManagerHistory({
   // rounding added a point every time, so both grew without end.
   const [badgeSize, setBadgeSize] = useState<Size | null>(null);
   const [statsSize, setStatsSize] = useState<Size | null>(null);
-  const [statusHeight, setStatusHeight] = useState(0);
   const [snapshotOpen, setSnapshotOpen] = useState(false);
   // The player whose match is open (tapped on the pitch).
   const [openPlayer, setOpenPlayer] = useState<PlayerMatchTarget | null>(null);
@@ -194,23 +193,17 @@ export function ManagerHistory({
   const live = currentData
     ? computeLive(currentData.picks, currentData.fixtures ?? [], currentData.chip)
     : null;
-  // The right-hand column is the points card plus the "still to play" / hit
-  // lines under it; together they stand exactly as tall as the average and
-  // highest card on the left, and both cards share one width.
-  const statusShown = !!currentData && (isLive || (currentData.history.transferCost ?? 0) > 0);
-  // What the lines under the card take, gap included. (The lines' own
-  // height doesn't depend on the cards, so this can't feed back.)
-  const statusSpace = statusShown && statusHeight > 0 ? statusHeight + STATUS_GAP : 0;
-  const columnHeight =
-    badgeSize && statsSize ? Math.max(statsSize.height, badgeSize.height + statusSpace) : null;
-  const sharedSize =
-    badgeSize && statsSize && columnHeight != null
-      ? { width: Math.max(badgeSize.width, statsSize.width), height: columnHeight }
-      : null;
+  // The two cards match each other only; the lines under the points card
+  // hang below it (they used to stretch the left card to the whole column,
+  // which made both cards tall during a gameweek).
+  const columnHeight = badgeSize && statsSize ? Math.max(statsSize.height, badgeSize.height) : null;
+  // Heights only: the average/highest card is wider by nature (two figures
+  // side by side), and the points card keeps its own narrow width.
+  const sharedSize = columnHeight != null ? { width: 0, height: columnHeight } : null;
   // The two cards stay invisible until they have measured each other, so
   // they appear at their shared size instead of resizing on screen.
   const cardsSized =
-    !!badgeSize && (!selectedGwData || !!statsSize) && (!statusShown || statusHeight > 0);
+    !!badgeSize && (!selectedGwData || !!statsSize);
   const picks: Row[] =
     live?.picks.map((pick) => {
       // Bench players show their own points; only counted ones are multiplied.
@@ -539,7 +532,7 @@ export function ManagerHistory({
                   style={{ position: "absolute", top: 8, right: 8, zIndex: 10, opacity: cardsSized ? 1 : 0 }}
                 >
                   <PointsBadge
-                    minSize={sharedSize ? { width: sharedSize.width, height: sharedSize.height - statusSpace } : null}
+                    minSize={sharedSize}
                     gameweek={shownEvent}
                     points={currentData ? totalPts : null}
                     live={isLive}
@@ -548,10 +541,6 @@ export function ManagerHistory({
                   />
                   {currentData && (isLive || (currentData.history.transferCost ?? 0) > 0) && (
                     <View
-                      onLayout={(event) => {
-                        const height = Math.ceil(event.nativeEvent.layout.height);
-                        setStatusHeight((current) => (current === height ? current : height));
-                      }}
                       style={{
                         marginTop: STATUS_GAP,
                         alignSelf: "flex-end",
@@ -696,20 +685,20 @@ function GameweekStats({
     fontVariant: ["tabular-nums" as const],
     includeFontPadding: false,
   };
-  // Each half shares out any extra height, its text centred like the
-  // points card's; never less than its own padding, so nothing is clipped.
+  // Average and highest side by side (stacked, the card stood twice as tall
+  // as it needed to); each half centres its text in any extra height.
   const half = {
     flexGrow: 1,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    paddingHorizontal: 6,
+    paddingHorizontal: 9,
     paddingVertical: 6,
   };
   return (
     <View
       style={{
-        // At least the points card's size: both cards grow to the larger.
-        minWidth: Math.max(44, size?.width ?? 0),
+        // As tall as the points card beside it (the taller of the two).
+        flexDirection: "row",
         minHeight: size?.height,
         borderRadius: 10,
         overflow: "hidden",
@@ -729,7 +718,7 @@ function GameweekStats({
         <Text maxFontSizeMultiplier={1.2} style={label}>AVERAGE</Text>
         <Text maxFontSizeMultiplier={1.2} style={[value, { marginTop: 2 }]}>{avg}</Text>
       </View>
-      <View style={{ height: 1, marginHorizontal: 10, backgroundColor: "rgba(255, 255, 255, 0.08)" }} />
+      <View style={{ width: 1, marginVertical: 8, backgroundColor: "rgba(255, 255, 255, 0.1)" }} />
       <Pressable
         onPress={onOpenHighest}
         disabled={!canOpen}

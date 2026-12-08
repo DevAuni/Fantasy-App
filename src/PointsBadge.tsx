@@ -40,9 +40,9 @@ export function PointsBadge({ points, gameweek, live = false, season, minSize, b
         // Compact, so it doesn't crowd the pitch.
         minWidth: Math.max(44, minSize?.width ?? 0),
         minHeight: minSize?.height,
-        paddingHorizontal: 7,
-        paddingTop: 7,
-        paddingBottom: 7,
+        paddingHorizontal: 9,
+        paddingTop: 5,
+        paddingBottom: 5,
         borderRadius: 10,
         alignItems: "center",
         justifyContent: "center",

@@ -200,12 +200,16 @@ export function MatchCentre({
   startEvent,
   myPlayerIds,
   onBack,
+  embedded = false,
 }: {
   // The gameweek shown first.
   startEvent: number;
   // Players in your squad, highlighted in match events.
   myPlayerIds: number[];
-  onBack: () => void;
+  onBack?: () => void;
+  // Inside the Matches tab: no page background, back link or title (the
+  // tab has its own), and no room left for the status bar.
+  embedded?: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const [event, setEvent] = useState(Math.min(LAST_GAMEWEEK, Math.max(1, startEvent)));
@@ -290,9 +294,11 @@ export function MatchCentre({
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: BG }}>
-      <ScreenBackground />
-      <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 16 }}>
+    <View style={{ flex: 1, backgroundColor: embedded ? "transparent" : BG }}>
+      {!embedded && <ScreenBackground />}
+      <View style={{ paddingTop: embedded ? 0 : insets.top + 6, paddingHorizontal: 16 }}>
+        {!embedded && (
+        <>
         <Pressable
           onPress={onBack}
           hitSlop={12}
@@ -314,9 +320,11 @@ export function MatchCentre({
         <Text accessibilityRole="header" style={{ color: INK, fontSize: 20, fontWeight: "700", marginTop: 4 }}>
           Matches
         </Text>
+        </>
+        )}
 
         {/* Gameweek stepper */}
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: embedded ? 4 : 12 }}>
           <Pressable
             onPress={() => step(-1)}
             disabled={event <= 1}
@@ -370,7 +378,7 @@ export function MatchCentre({
       )}
 
       {shown && basics && (
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: insets.bottom + FOOTER_HEIGHT + 28 }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: embedded ? 28 : insets.bottom + FOOTER_HEIGHT + 28 }}>
           {shown.length === 0 && (
             <Text style={{ color: MUTED, fontSize: 13, textAlign: "center", marginTop: 30 }}>
               No matches in this gameweek.

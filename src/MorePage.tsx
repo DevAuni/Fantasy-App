@@ -325,7 +325,6 @@ export function MorePage({
   onOpenCareer,
   onOpenFollowing,
   onOpenPlanner,
-  onOpenMatches,
   onOpenHelper,
   onOpenPrivacy,
   onOpenTerms,
@@ -343,7 +342,6 @@ export function MorePage({
   onOpenCareer: () => void;
   onOpenFollowing: () => void;
   onOpenPlanner: () => void;
-  onOpenMatches: () => void;
   onOpenHelper: () => void;
   onOpenPrivacy: () => void;
   onOpenTerms: () => void;
@@ -407,14 +405,6 @@ export function MorePage({
           detail="Captain options and chip readings for this gameweek"
           right={<Chevron />}
           onPress={onOpenHelper}
-        />
-        <Divider />
-        <Item
-          title="Matches"
-          strong
-          detail="Live scores, results and kick-off times"
-          right={<Chevron />}
-          onPress={onOpenMatches}
         />
         <Divider />
         <Item

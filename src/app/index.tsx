@@ -67,7 +67,8 @@ import type { RankPoint } from "../fplPublic";
 import { MorePage } from "../MorePage";
 import { PrivacyPolicy, TermsAndConditions } from "../LegalPage";
 import { FUTURE_FIXTURES, FixturePlanner } from "../FixturePlanner";
-import { MatchCentre, loadMatchCentre } from "../MatchCentre";
+import { MatchesTab } from "../MatchesTab";
+import { eventFixturesPath, loadMatchesTab } from "../leagueTable";
 import { GameweekHelper } from "../GameweekHelper";
 import { CardInfoSheet } from "../CardInfoSheet";
 import { SaveProgress } from "../SaveProgress";
@@ -93,7 +94,7 @@ import { estimatePoints, teamXgcFromElements, withCleanSheetData } from "../game
 import { saveEstimateSnapshot } from "../estimateSnapshots";
 import { PlayerPicker } from "../PlayerPicker";
 import { SuggestionsButton, TransferSuggestions } from "../TransferSuggestions";
-import { adviseTransfers } from "../transferAdvice";
+import { adviseTransfers, rowFromPlayer } from "../transferAdvice";
 import type { TransferSuggestion } from "../transferAdvice";
 import { SeasonInsights } from "../SeasonInsights";
 import {
@@ -118,13 +119,13 @@ if ((Text as any).defaultProps == null) (Text as any).defaultProps = {};
 (Text as any).defaultProps.style = { fontFamily: "Roboto" };
 
 type Stage = "checking" | "welcome" | "login" | "squad";
-type Mode = "lineup" | "transfers" | "leagues" | "more";
+type Mode = "lineup" | "transfers" | "matches" | "leagues" | "more";
 type BottomTabId = Mode;
 type Pending = { pos: number; inn: Player };
 type PlayableChip = "wildcard" | "freehit" | "bboost" | "3xc";
 
 // Left-to-right order of the tabs in the bottom bar.
-const TAB_ORDER: Mode[] = ["lineup", "transfers", "leagues", "more"];
+const TAB_ORDER: Mode[] = ["lineup", "transfers", "leagues", "matches", "more"];
 
 // How often league ranks are re-read from FPL while the leagues tab is open.
 const LEAGUE_REFRESH_MS = 60_000;
@@ -184,10 +185,13 @@ function BottomTab({
   selected,
   onPressIn,
   onPress,
+  live = false,
 }: {
   icon: SymbolViewProps["name"];
   label: string;
   selected: boolean;
+  // A green dot on the icon: something is live there now.
+  live?: boolean;
   onPressIn: () => void;
   onPress: () => void;
 }) {
@@ -205,7 +209,7 @@ function BottomTab({
         radius: 24,
       }}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={live ? `${label}, live now` : label}
       accessibilityState={{ selected }}
       style={({ pressed }) => ({
         flex: 1,
@@ -217,7 +221,24 @@ function BottomTab({
     >
       {() => (
         <>
-          <AppSymbol name={icon} color={selected ? THEME.ink : THEME.muted} size={21} />
+          <View>
+            <AppSymbol name={icon} color={selected ? THEME.ink : THEME.muted} size={21} />
+            {live && (
+              <View
+                style={{
+                  position: "absolute",
+                  top: -1,
+                  right: -4,
+                  width: 8,
+                  height: 8,
+                  borderRadius: 4,
+                  backgroundColor: THEME.good,
+                  borderWidth: 1.5,
+                  borderColor: THEME.nav,
+                }}
+              />
+            )}
+          </View>
           <View
             style={{
               width: 16,
@@ -490,7 +511,6 @@ export default function Index() {
   const [showPlanner, setShowPlanner] = useState(false);
   const [showHelper, setShowHelper] = useState(false);
   // Matches (live scores and results), opened from More.
-  const [showMatches, setShowMatches] = useState(false);
   // Android back button: what it does depends on the screen; set further
   // down, once everything it needs is defined. Pop-ups (dialogs, sheets,
   // the player list) handle Back themselves.
@@ -1140,7 +1160,6 @@ export default function Index() {
     setShowCareer(false);
     setShowFollowing(false);
     setShowHelper(false);
-    setShowMatches(false);
     setError("");
   };
 
@@ -2272,6 +2291,17 @@ export default function Index() {
 
   // Chips & captain: the lineup as edited (captain, bench order) with any
   // unsaved transfers swapped in.
+  // Every player, as rows the estimate reads, for the Free Hit team on the
+  // Chips & captain page (only worked out while that page is open).
+  const helperPool: Row[] = useMemo(() => {
+    if (!squad || !showHelper) return [];
+    return squad.pool.map((player) => {
+      const latest = playerStatus[player.id];
+      const row = rowFromPlayer(latest ? { ...player, ...latest } : player, squad.fixturesByTeam?.[player.teamId] ?? []);
+      return withCleanSheetData(row, elements, teamXgc);
+    });
+  }, [squad, showHelper, playerStatus, elements, teamXgc]);
+
   const helperRows: Row[] = useMemo(() => {
     if (!squad) return [];
     const base = draft.length ? draft : squad.picks;
@@ -2318,11 +2348,14 @@ export default function Index() {
     // from the end of the last one, so comparing with that gameweek alone
     // gave no change and the arrow vanished; this shows the move that rank
     // came from. Looks back two gameweeks at most, so a rank that truly
-    // didn't move shows no arrow.
+    // didn't move shows no arrow. Only earlier gameweeks: FPL updates the
+    // rank in steps, so the gameweek's own recorded rank can be a few places
+    // off the one shown, and that small gap was taken for the move ("down 2"
+    // instead of "down 211k").
     const before =
       shownRank && rankHistory?.entry === squad.entry && eventId != null
         ? rankHistory.points
-            .filter((point) => point.event <= eventId && point.event >= eventId - 2 && point.rank !== shownRank)
+            .filter((point) => point.event < eventId && point.event >= eventId - 2 && point.rank !== shownRank)
             .sort((a, b) => a.event - b.event)
             .pop()
         : undefined;
@@ -2702,6 +2735,38 @@ export default function Index() {
 
   // Your players, highlighted in match events.
   const matchesMyPlayers = useMemo(() => (squad?.picks ?? []).map((pick) => pick.id), [squad]);
+  // The Matches tab: the gameweek in play (or the next one), and the clubs
+  // your players are at.
+  const matchesEvent = squad?.gameweeks.find((gw) => gw.isCurrent)?.id ?? squad?.gw ?? 1;
+  const myClubs = useMemo(() => new Set((squad?.picks ?? []).map((pick) => pick.teamId)), [squad]);
+  // A match being played now: lights the dot on the Matches tab. Read every
+  // minute while the app is open and a gameweek is in play (a shared read,
+  // the same the points pages use).
+  const [matchLiveFor, setMatchLiveFor] = useState<{ event: number; live: boolean } | null>(null);
+  const liveEvent = stage === "squad" ? liveGwId : null;
+  const matchLive = !!liveEvent && matchLiveFor?.event === liveEvent && matchLiveFor.live;
+  useEffect(() => {
+    if (!liveEvent) return;
+    let active = true;
+    const check = () => {
+      if (AppState.currentState !== "active") return;
+      fplJson<{ started: boolean; finished_provisional: boolean }[]>(eventFixturesPath(liveEvent), FRESH.live)
+        .then((list) => {
+          if (active) setMatchLiveFor({ event: liveEvent, live: Array.isArray(list) && list.some((f) => f.started && !f.finished_provisional) });
+        })
+        .catch(() => {});
+    };
+    check();
+    const timer = setInterval(check, 60_000);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") check();
+    });
+    return () => {
+      active = false;
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [liveEvent]);
 
   // Android back button, from the innermost screen outwards. Returning false
   // lets Android handle it (leaving the app from the Lineup tab).
@@ -2737,10 +2802,6 @@ export default function Index() {
       }
       if (showHelper) {
         setShowHelper(false);
-        return true;
-      }
-      if (showMatches) {
-        setShowMatches(false);
         return true;
       }
       if (stage === "login") {
@@ -2840,9 +2901,10 @@ export default function Index() {
         );
       }
       loadFplCup(entry).catch(() => {});
+      loadMatchesTab(matchesEvent).catch(() => {});
     }, 600);
     return () => clearTimeout(timer);
-  }, [homeShown, squad]);
+  }, [homeShown, squad, matchesEvent]);
 
 
   // The home pitch always shows the team for the upcoming gameweek.
@@ -3164,7 +3226,7 @@ export default function Index() {
                         )}
                       </Pressable>
                     </View>
-                  ) : mode === "transfers" || mode === "more" ? (
+                  ) : mode === "transfers" || mode === "more" || mode === "matches" ? (
                     <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0, marginLeft: 10 }}>
                       <View
                         style={{
@@ -3184,7 +3246,7 @@ export default function Index() {
                           fontWeight: "500",
                         }}
                       >
-                        {mode === "more" ? "More" : (squad.teamName || "Your team")}
+                        {mode === "more" ? "More" : mode === "matches" ? "Matches" : (squad.teamName || "Your team")}
                       </Text>
                     </View>
                   ) : (
@@ -3233,7 +3295,7 @@ export default function Index() {
                 <View style={{ marginTop: 4, marginHorizontal: 2 }}>{renderHomeSummary()}</View>
               )}
               {/* Row 2: Team Name with Green Accent Bar (left) and Points Button (right) */}
-              {!showLeagues && mode !== "transfers" && mode !== "more" && mode !== "lineup" && (
+              {!showLeagues && mode !== "transfers" && mode !== "more" && mode !== "lineup" && mode !== "matches" && (
                 <View
                   style={{
                     marginHorizontal: 2,
@@ -3347,10 +3409,10 @@ export default function Index() {
             // pull down still refreshes them. Not while transfers or a chip
             // are planned but not yet sent: reloading the team resets those
             // edits, and a pull is too easy to make by accident.
-            scrollEnabled={mode !== "leagues"}
+            scrollEnabled={mode !== "leagues" && mode !== "matches"}
             refreshControl={
               // Leagues has its own; More has nothing to reload.
-              mode === "leagues" || mode === "more" ? undefined : (
+              mode === "leagues" || mode === "more" || mode === "matches" ? undefined : (
                 <RefreshControl
                   refreshing={refreshing}
                   onRefresh={pullRefresh}
@@ -3368,7 +3430,7 @@ export default function Index() {
               // Leagues: exactly the visible height, so the league screen's own
               // list has a fixed height to scroll within (content that is
               // only allowed to grow never scrolls inside itself).
-              ...(mode === "leagues" ? { flex: 1 } : null),
+              ...(mode === "leagues" || mode === "matches" ? { flex: 1 } : null),
             }}
           >
             {mode === "leagues" ? (
@@ -3404,6 +3466,8 @@ export default function Index() {
                 onViewMember={viewMemberSquad}
                 userEntryId={squad?.entry}
               />
+            ) : mode === "matches" ? (
+              <MatchesTab event={matchesEvent} myPlayerIds={matchesMyPlayers} myClubs={myClubs} />
             ) : mode === "more" ? (
               <MorePage
                 teamName={squad.teamName || "Your team"}
@@ -3427,13 +3491,6 @@ export default function Index() {
                   openWhenReady("Loading fixtures…", () => fplJson(FUTURE_FIXTURES, FRESH.settled), () => setShowPlanner(true))
                 }
                 onOpenHelper={() => openWhenReady("Loading…", loadFplBasics, () => setShowHelper(true))}
-                onOpenMatches={() =>
-                  openWhenReady(
-                    "Loading matches…",
-                    () => loadMatchCentre(squad.gameweeks.find((gw) => gw.isCurrent)?.id ?? squad.gw),
-                    () => setShowMatches(true),
-                  )
-                }
                 onOpenPrivacy={() => setShowPrivacy(true)}
                 onOpenTerms={() => setShowTerms(true)}
                 onLogout={handleLogout}
@@ -3989,7 +4046,6 @@ export default function Index() {
                   setShowFollowing(false);
                   setShowPlanner(false);
                   setShowHelper(false);
-                  setShowMatches(false);
                   setShowPrivacy(false);
                   setShowTerms(false);
                   setShowLeagues(false);
@@ -4013,7 +4069,6 @@ export default function Index() {
                   setShowFollowing(false);
                   setShowPlanner(false);
                   setShowHelper(false);
-                  setShowMatches(false);
                   setShowPrivacy(false);
                   setShowTerms(false);
                   setShowLeagues(false);
@@ -4037,11 +4092,35 @@ export default function Index() {
                   setShowFollowing(false);
                   setShowPlanner(false);
                   setShowHelper(false);
-                  setShowMatches(false);
                   setShowPrivacy(false);
                   setShowTerms(false);
                   setActiveBottomTab("leagues");
                   switchMode("leagues");
+                }}
+              />
+              <BottomTab
+                icon={{
+                  ios: "sportscourt",
+                  android: "stadium",
+                  web: "stadium",
+                }}
+                label="Matches"
+                live={matchLive}
+                selected={mode === "matches"}
+                onPressIn={() => setActiveBottomTab("matches")}
+                onPress={() => {
+                  cancelOpening();
+                  setActiveMember(null);
+                  setShowSeason(false);
+                  setShowCareer(false);
+                  setShowFollowing(false);
+                  setShowPlanner(false);
+                  setShowHelper(false);
+                  setShowPrivacy(false);
+                  setShowTerms(false);
+                  setShowLeagues(false);
+                  setActiveBottomTab("matches");
+                  switchMode("matches");
                 }}
               />
               <BottomTab
@@ -4061,7 +4140,6 @@ export default function Index() {
                   setShowFollowing(false);
                   setShowPlanner(false);
                   setShowHelper(false);
-                  setShowMatches(false);
                   setShowPrivacy(false);
                   setShowTerms(false);
                   setActiveBottomTab("more");
@@ -4147,6 +4225,8 @@ export default function Index() {
         {stage === "squad" && squad && showHelper && (
           <GameweekHelper
             rows={helperRows}
+            pool={helperPool}
+            budget={squad.bank + squad.picks.reduce((sum, pick) => sum + pick.sell, 0)}
             event={squad.gw}
             eventName={squad.gameweeks.find((gw) => gw.id === squad.gw)?.name ?? `Gameweek ${squad.gw}`}
             chipStatuses={squad.chipStatuses ?? {}}
@@ -4162,15 +4242,6 @@ export default function Index() {
             myClubs={plannerMyClubs}
             startEvent={squad.gw}
             onBack={() => setShowPlanner(false)}
-          />
-        )}
-      </AnimatedScreen>
-      <AnimatedScreen visible={stage === "squad" && !!squad && showMatches} zIndex={16}>
-        {stage === "squad" && squad && showMatches && (
-          <MatchCentre
-            startEvent={squad.gameweeks.find((gw) => gw.isCurrent)?.id ?? squad.gw}
-            myPlayerIds={matchesMyPlayers}
-            onBack={() => setShowMatches(false)}
           />
         )}
       </AnimatedScreen>

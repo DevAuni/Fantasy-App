@@ -39,7 +39,58 @@ function Reasons({ items }: { items: string[] }) {
   );
 }
 
-function ChipRow({ chip }: { chip: ChipReading }) {
+// The chip's best gameweeks from now until it expires: a row of small
+// tiles, this gameweek's outlined, so the timing behind the advice shows.
+function BestWeeks({ chip, event }: { chip: ChipReading; event: number }) {
+  const weeks = chip.bestWeeks ?? [];
+  if (weeks.length === 0) return null;
+  const top = Math.max(...weeks.map((week) => week.value));
+  return (
+    <View style={{ marginTop: 10 }}>
+      <Text style={{ color: MUTED, fontSize: 10.5, fontWeight: "700", letterSpacing: 0.8, marginBottom: 6 }}>
+        BEST WEEKS TO USE IT
+      </Text>
+      <View style={{ flexDirection: "row", gap: 6 }}>
+        {weeks.map((week) => {
+          const now = week.event === event;
+          const best = week.value === top;
+          return (
+            <View
+              key={week.event}
+              accessible
+              accessibilityLabel={`Gameweek ${week.event}${now ? ", this week" : ""}: ${
+                chip.unit === "pts" ? `about ${Math.round(week.value)} points` : `${week.value} ${chip.unit}`
+              }, ${week.note}`}
+              style={{
+                flex: 1,
+                paddingVertical: 7,
+                paddingHorizontal: 8,
+                borderRadius: 10,
+                backgroundColor: best ? THEME.accentSoft : "rgba(255, 255, 255, 0.05)",
+                borderWidth: 1,
+                borderColor: now ? THEME.accent : best ? THEME.accentLine : "rgba(255, 255, 255, 0.06)",
+              }}
+            >
+              <Text style={{ color: now ? THEME.accent : SOFT, fontSize: 10.5, fontWeight: "700" }}>
+                {now ? `GW ${week.event} · now` : `GW ${week.event}`}
+              </Text>
+              <Text style={{ color: INK, fontSize: 15, fontWeight: "800", marginTop: 1, fontVariant: ["tabular-nums"] }}>
+                {chip.key === "freehit" && chip.unit === "pts" ? "+" : "~"}
+                {Math.round(week.value)}
+                <Text style={{ color: MUTED, fontSize: 10, fontWeight: "600" }}>{` ${chip.unit}`}</Text>
+              </Text>
+              <Text numberOfLines={2} style={{ color: MUTED, fontSize: 10, lineHeight: 13, marginTop: 2 }}>
+                {week.note}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function ChipRow({ chip, event }: { chip: ChipReading; event: number }) {
   const style = VERDICT_STYLE[chip.verdict];
   const dim = chip.verdict === "unavailable";
   return (
@@ -64,12 +115,15 @@ function ChipRow({ chip }: { chip: ChipReading }) {
         </View>
       </View>
       {chip.reasons.length > 0 && <Reasons items={chip.reasons} />}
+      {!dim && chip.verdict !== "active" && <BestWeeks chip={chip} event={event} />}
     </View>
   );
 }
 
 export function GameweekHelper({
   rows,
+  pool,
+  budget,
   event,
   eventName,
   chipStatuses,
@@ -78,6 +132,9 @@ export function GameweekHelper({
 }: {
   // The lineup as it stands in the app, unsaved changes included.
   rows: Row[];
+  // Every player in the game and the money for a Free Hit team.
+  pool?: Row[];
+  budget?: number;
   event: number;
   eventName: string;
   chipStatuses: Record<string, string>;
@@ -101,8 +158,8 @@ export function GameweekHelper({
   }, []);
 
   const advice = useMemo(
-    () => adviseGameweek({ rows, event, chipStatuses, activeChip, chipWindows }),
-    [rows, event, chipStatuses, activeChip, chipWindows],
+    () => adviseGameweek({ rows, event, chipStatuses, activeChip, chipWindows, pool, budget }),
+    [rows, event, chipStatuses, activeChip, chipWindows, pool, budget],
   );
   const top = advice.captains[0];
   const current = advice.currentCaptain;
@@ -196,12 +253,12 @@ export function GameweekHelper({
           </Text>
         )}
 
-        <Heading hint="One chip per gameweek. Each reading lists the facts behind it.">Chips</Heading>
+        <Heading hint="We look at every week until each chip runs out and tell you whether to use it now or wait. It's based on your current team, so it can change after transfers.">Chips</Heading>
         <Group>
           {advice.chips.map((chip, index) => (
             <View key={chip.key}>
               {index > 0 && <Divider />}
-              <ChipRow chip={chip} />
+              <ChipRow chip={chip} event={event} />
             </View>
           ))}
         </Group>
@@ -218,7 +275,7 @@ export function GameweekHelper({
         >
           <AppSymbol name={{ ios: "info.circle", android: "info", web: "info" }} color={MUTED} size={15} />
           <Text style={{ flex: 1, color: MUTED, fontSize: 12, lineHeight: 17 }}>
-            {`Estimated points are Skippr's own calculation, not a figure from FPL: the average of a player's form and his points per match this season, adjusted for fixture difficulty and home or away. Defenders and keepers count 85%, doubtful players are scaled by their chance of playing${advice.formOnly ? " (season averages load with your next refresh; form alone is used until then)" : ""}. It is a rule of thumb, not a forecast.
+            {`Estimated points are Skippr's own calculation, not a figure from FPL: a player's level (his points per match this season, steadied by his price and the chances he creates, with recent form nudging it), adjusted for fixture difficulty, home or away and clean sheet chances, and scaled by his chance of playing${advice.formOnly ? " (season averages load with your next refresh; form alone is used until then)" : ""}. Weeks further ahead count a little less, as the squad and form will move on. It is a rule of thumb, not a forecast.
 
 ${DISCLAIMER}`}
           </Text>
