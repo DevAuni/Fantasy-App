@@ -132,13 +132,15 @@ export function ManagerHistory({
 }: Props) {
   const insets = useSafeAreaInsets();
   const [pickerOpen, setPickerOpen] = useState(false);
-  // The points card and the average/highest card measure themselves; both
-  // then take the larger width and height, so they match and neither clips.
+  // The points card and the average/highest card both take the larger
+  // width and height of the two, so they match and neither clips. Their
+  // natural sizes come from hidden copies drawn without that shared size:
+  // measuring the cards on screen fed each one's grown size back into the
+  // shared size, and on phones whose pixels don't fall on whole points the
+  // rounding added a point every time, so both grew without end.
   const [badgeSize, setBadgeSize] = useState<Size | null>(null);
   const [statsSize, setStatsSize] = useState<Size | null>(null);
   const [statusHeight, setStatusHeight] = useState(0);
-  // The right-hand column's height as drawn (card and the lines under it).
-  const [columnDrawn, setColumnDrawn] = useState<number | null>(null);
   const [snapshotOpen, setSnapshotOpen] = useState(false);
   // The player whose match is open (tapped on the pitch).
   const [openPlayer, setOpenPlayer] = useState<PlayerMatchTarget | null>(null);
@@ -196,15 +198,9 @@ export function ManagerHistory({
   // lines under it; together they stand exactly as tall as the average and
   // highest card on the left, and both cards share one width.
   const statusShown = !!currentData && (isLive || (currentData.history.transferCost ?? 0) > 0);
-  // What the lines under the card actually take, gap included: the whole
-  // right-hand column as drawn, less the card (measured, not added up, so
-  // margins and rounding can't leave a gap under the lines).
-  const statusSpace =
-    statusShown && statusHeight > 0
-      ? columnDrawn != null && badgeSize && columnDrawn > badgeSize.height
-        ? columnDrawn - badgeSize.height
-        : statusHeight + STATUS_GAP
-      : 0;
+  // What the lines under the card take, gap included. (The lines' own
+  // height doesn't depend on the cards, so this can't feed back.)
+  const statusSpace = statusShown && statusHeight > 0 ? statusHeight + STATUS_GAP : 0;
   const columnHeight =
     badgeSize && statsSize ? Math.max(statsSize.height, badgeSize.height + statusSpace) : null;
   const sharedSize =
@@ -507,21 +503,41 @@ export function ManagerHistory({
             }
             overlay={
               <>
+                {/* Hidden copies of the two cards at their natural size, for
+                    measuring only (see badgeSize). */}
                 <View
                   pointerEvents="none"
-                  onLayout={(event) => {
-                    const height = Math.ceil(event.nativeEvent.layout.height);
-                    setColumnDrawn((current) => (current === height ? current : height));
-                  }}
-                  style={{ position: "absolute", top: 8, right: 8, zIndex: 10, opacity: cardsSized ? 1 : 0 }}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  style={{ position: "absolute", top: 0, left: 0, opacity: 0, alignItems: "flex-start" }}
                 >
-                  {/* Measured, so the average/highest card can match its size. */}
                   <View
                     onLayout={(event) => {
                       const layout = event.nativeEvent.layout;
                       setBadgeSize((size) => sameSize(size, layout));
                     }}
                   >
+                    <PointsBadge gameweek={shownEvent} points={currentData ? totalPts : null} live={isLive} />
+                  </View>
+                  {selectedGwData && (
+                    <View
+                      onLayout={(event) => {
+                        const layout = event.nativeEvent.layout;
+                        setStatsSize((size) => sameSize(size, layout));
+                      }}
+                    >
+                      <GameweekStats
+                        size={null}
+                        average={selectedGwData.averageScore ?? null}
+                        highest={selectedGwData.highestScore ?? null}
+                      />
+                    </View>
+                  )}
+                </View>
+                <View
+                  pointerEvents="none"
+                  style={{ position: "absolute", top: 8, right: 8, zIndex: 10, opacity: cardsSized ? 1 : 0 }}
+                >
                   <PointsBadge
                     minSize={sharedSize ? { width: sharedSize.width, height: sharedSize.height - statusSpace } : null}
                     gameweek={shownEvent}
@@ -530,7 +546,6 @@ export function ManagerHistory({
                     // Pulses only while one of this team's players has a match on.
                     blink={!!currentData && clubsPlaying(picks.map((pick) => pick.teamId), currentData.fixtures ?? [])}
                   />
-                  </View>
                   {currentData && (isLive || (currentData.history.transferCost ?? 0) > 0) && (
                     <View
                       onLayout={(event) => {
@@ -574,7 +589,6 @@ export function ManagerHistory({
                   {selectedGwData && (
                     <GameweekStats
                       size={sharedSize}
-                      onMeasure={(layout) => setStatsSize((size) => sameSize(size, layout))}
                       average={selectedGwData.averageScore ?? null}
                       highest={selectedGwData.highestScore ?? null}
                       onOpenHighest={
@@ -652,14 +666,12 @@ export function ManagerHistory({
 // pitch's top-left corner. Tapping the highest opens that team.
 function GameweekStats({
   size,
-  onMeasure,
   average,
   highest,
   onOpenHighest,
 }: {
   // The size both cards share (the larger of the two), once measured.
   size: { width: number; height: number } | null;
-  onMeasure: (layout: { width: number; height: number }) => void;
   average: number | null;
   highest: number | null;
   onOpenHighest?: () => void;
@@ -695,7 +707,6 @@ function GameweekStats({
   };
   return (
     <View
-      onLayout={(event) => onMeasure(event.nativeEvent.layout)}
       style={{
         // At least the points card's size: both cards grow to the larger.
         minWidth: Math.max(44, size?.width ?? 0),
