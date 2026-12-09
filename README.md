@@ -1,49 +1,40 @@
 # Skippr
 
-A Fantasy Premier League (FPL) companion app for iOS and Android, built with **React Native, Expo and TypeScript**.
+Skippr is a Fantasy Premier League app for Android and iOS. You sign in with your FPL account and it shows your team, your mini-leagues and the upcoming fixtures in one place, so you don't have to jump between pages on the official site.
 
-Skippr connects to your FPL team and puts everything you need for a gameweek in one place: your squad on the pitch, live mini-league standings, transfer planning and fixture difficulty.
+It's built with React Native and Expo, written in TypeScript.
 
-## Features
-- **Squad view**: your team laid out on a pitch, with captain, vice-captain, prices, form and availability (injured, doubtful, suspended).
-- **Live mini-leagues**: league tables that update with live points during a gameweek.
-- **Transfers & planning**: plan transfers and see upcoming fixtures for every player.
-- **Gameweek helper**: suggestions to help you prepare for the next deadline.
-- **Match centre & player profiles**: match details, player stats and season history.
-- **Season insights**: a look back at your season and your manager history.
-- **Notifications**: background tasks that alert you about your team and gameweeks.
-- **Share your squad**: export your team as an image.
-- **Secure sign-in**: credentials are kept in the device's secure storage.
+## What it does
 
-## Tech stack
-- [Expo](https://expo.dev) and [Expo Router](https://docs.expo.dev/router/introduction/) for file-based navigation
-- React Native with TypeScript
-- React Native Reanimated and Gesture Handler for animations
-- Expo Notifications and Background Task for alerts
-- Expo Secure Store for storing sign-in details
-- EAS Build for iOS and Android builds
+- Shows your squad on a pitch with captain, prices, form and injury news
+- Live mini-league tables that update while matches are being played
+- Transfer planning with each player's upcoming fixtures
+- A gameweek helper with suggestions before the deadline
+- Match details, player profiles and your past seasons
+- Notifications about your team and gameweek deadlines
+- Lets you share your squad as an image
 
-## Project structure
-```
-src/
-  app/          # Screens (Expo Router)
-  *.tsx         # UI components: Pitch, LeagueHub, MatchCentre, PlayerProfile, ...
-  fpl.ts        # FPL API client and data types
-  live.ts       # Live points and league calculations
-  notifications.ts, backgroundTasks.ts
-scripts/        # Asset and legal-page build scripts
-docs/           # Privacy policy and terms
-```
+## Running it locally
 
-## Getting started
 ```bash
 npm install
 npx expo start
 ```
-Then open the app in a development build, an Android emulator or the iOS simulator.
 
-## Disclaimer
-Skippr is an independent app. It is not affiliated with or endorsed by the Premier League or Fantasy Premier League.
+Then open it in a development build, an Android emulator or the iOS simulator.
+
+## Code layout
+
+- `src/app` has the screens (Expo Router)
+- `src/fpl.ts` talks to the FPL API
+- `src/live.ts` and `src/liveLeague.ts` work out live points and league positions
+- `src/notifications.ts` and `src/backgroundTasks.ts` handle alerts
+- `docs` has the privacy policy and terms
+
+## Note
+
+Skippr is not affiliated with the Premier League or Fantasy Premier League.
 
 ## License
-[MIT](LICENSE) © Anik Ahmed
+
+MIT
