@@ -12,9 +12,9 @@
     </linearGradient>
   </defs>
   <path d="M8 1.5 H92 Q98.5 1.5 98.5 8 V112 Q98.5 118.5 92 118.5 H8 Q1.5 118.5 1.5 112 V8 Q1.5 1.5 8 1.5 Z"
-        fill="none" stroke="url(#holo)" stroke-width="5" stroke-linejoin="round" />
+        fill="none" stroke="url(#holo)" stroke-width="3" stroke-linejoin="round" />
   <!-- A fine inner line, like the edge of a foil card. -->
-  <path d="M10.5 5.5 H89.5 Q94.5 5.5 94.5 10.5 V109.5 Q94.5 114.5 89.5 114.5 H10.5 Q5.5 114.5 5.5 109.5 V10.5 Q5.5 5.5 10.5 5.5 Z"
+  <path d="M9.5 4.3 H90.5 Q95.7 4.3 95.7 9.5 V110.5 Q95.7 115.7 90.5 115.7 H9.5 Q4.3 115.7 4.3 110.5 V9.5 Q4.3 4.3 9.5 4.3 Z"
         fill="none" stroke="#f6efff" stroke-opacity="0.55" stroke-width="0.7" />
   <!-- Corner gems. -->
   <g fill="#ffffff">

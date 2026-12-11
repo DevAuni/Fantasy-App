@@ -77,7 +77,7 @@ const svg = (colour) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10
       <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
     </radialGradient>
   </defs>
-  <path d="${OUTLINE}" fill="url(#face)" stroke="${lighten(colour, 0.12)}" stroke-width="2.4" stroke-linejoin="round" />
+  <path d="${OUTLINE}" fill="url(#face)" stroke="${lighten(colour, 0.12)}" stroke-width="1.4" stroke-linejoin="round" />
   <path d="${OUTLINE}" fill="url(#light)" />
 </svg>
 `;

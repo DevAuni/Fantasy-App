@@ -1,4 +1,4 @@
-// A bottom sheet for choosing up to two extra figures to show on the home
+// A bottom sheet for choosing one extra figure to show on the home
 // pitch's player cards. The choice is saved by the caller.
 import { Animated, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { useSwipeToClose } from "./useSwipeToClose";
@@ -29,8 +29,8 @@ export function CardInfoSheet({
   const toggle = (key: CardStatKey) => {
     if (selected.includes(key)) onChange(selected.filter((k) => k !== key));
     else if (!full) onChange([...selected, key]);
-    // Already two: replace the older choice with this one.
-    else onChange([...selected.slice(1), key]);
+    // Already full: replace the older choice with this one.
+    else onChange([...selected.slice(selected.length - MAX_CARD_STATS + 1), key]);
   };
 
   return (
@@ -66,7 +66,7 @@ export function CardInfoSheet({
                 Card info
               </Text>
               <Text style={{ color: THEME.muted, fontSize: 11.5, marginTop: 2 }}>
-                {`Show up to ${MAX_CARD_STATS} extra figures on the ${page === "transfers" ? "Transfers" : "Home"} page's player cards`}
+                {`Show ${MAX_CARD_STATS === 1 ? "one extra figure" : `up to ${MAX_CARD_STATS} extra figures`} on the ${page === "transfers" ? "Transfers" : "Home"} page's player cards`}
               </Text>
             </View>
             <Pressable
@@ -139,7 +139,7 @@ export function CardInfoSheet({
                 <Pressable
                   key={option.key}
                   onPress={() => toggle(option.key)}
-                  accessibilityRole="checkbox"
+                  accessibilityRole={MAX_CARD_STATS === 1 ? "radio" : "checkbox"}
                   accessibilityState={{ checked: on }}
                   accessibilityLabel={`${option.title}. ${option.detail}`}
                   style={({ pressed }) => ({
@@ -164,7 +164,12 @@ export function CardInfoSheet({
                       borderColor: "rgba(255, 255, 255, 0.25)",
                     }}
                   >
-                    {on && <Text style={{ color: THEME.onAccent, fontSize: 10.5, fontWeight: "800" }}>{order + 1}</Text>}
+                    {on &&
+                      (MAX_CARD_STATS === 1 ? (
+                        <AppSymbol name={{ ios: "checkmark", android: "check", web: "check" }} color={THEME.onAccent} size={12} />
+                      ) : (
+                        <Text style={{ color: THEME.onAccent, fontSize: 10.5, fontWeight: "800" }}>{order + 1}</Text>
+                      ))}
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: THEME.ink, fontSize: 14, fontWeight: "600" }}>{option.title}</Text>

@@ -40,13 +40,20 @@ export type Fixture = {
 };
 
 // The match events shown when a match is opened, in this order. (Goals,
-// assists and own goals are shown under the score.)
+// assists, own goals and cards are shown under the score.)
 const EVENTS: { id: string; label: string }[] = [
   { id: "penalties_missed", label: "Penalties missed" },
   { id: "penalties_saved", label: "Penalties saved" },
-  { id: "red_cards", label: "Red cards" },
   { id: "bonus", label: "Bonus" },
 ];
+
+const YELLOW_CARD = "#f5c518";
+const RED_CARD = "#e5323e";
+
+// A booking: a small card in its colour.
+function CardMark({ color }: { color: string }) {
+  return <View style={{ width: 7, height: 10, borderRadius: 1.5, backgroundColor: color }} />;
+}
 
 const pad = (n: number) => String(n).padStart(2, "0");
 export const isLive = (f: Fixture) => f.started && !f.finished_provisional;
@@ -100,6 +107,14 @@ function sideScorers(f: Fixture, side: "h" | "a") {
     goals: [...(stat("goals_scored")?.[side] ?? [])].sort((x, y) => y.value - x.value),
     ownGoals: stat("own_goals")?.[other] ?? [],
     assists: [...(stat("assists")?.[side] ?? [])].sort((x, y) => y.value - x.value),
+    // Bookings: reds first. A player who has a red isn't listed again for a
+    // yellow (in case FPL's data keeps both after a second booking).
+    cards: [
+      ...(stat("red_cards")?.[side] ?? []).map((row) => ({ ...row, color: RED_CARD, red: true })),
+      ...(stat("yellow_cards")?.[side] ?? [])
+        .filter((row) => !(stat("red_cards")?.[side] ?? []).some((red) => red.element === row.element))
+        .map((row) => ({ ...row, color: YELLOW_CARD, red: false })),
+    ],
   };
 }
 
@@ -114,7 +129,7 @@ export function Scorers({
   basics: FplBasics;
   mine: Set<number>;
 }) {
-  const { goals, ownGoals, assists } = sideScorers(fixture, side);
+  const { goals, ownGoals, assists, cards } = sideScorers(fixture, side);
   const align = side === "h" ? "right" : "left";
   const name = (row: StatRow) => basics.players.get(row.element)?.name ?? "?";
   const names = (rows: StatRow[], suffix = "") =>
@@ -123,7 +138,7 @@ export function Scorers({
         {`${index > 0 ? ", " : ""}${name(row)}${row.value > 1 ? ` ×${row.value}` : ""}${suffix}`}
       </Text>
     ));
-  if (goals.length + ownGoals.length + assists.length === 0) return <View style={{ flex: 1 }} />;
+  if (goals.length + ownGoals.length + assists.length + cards.length === 0) return <View style={{ flex: 1 }} />;
   return (
     <View style={{ flex: 1 }}>
       {goals.length + ownGoals.length > 0 && (
@@ -138,6 +153,38 @@ export function Scorers({
           <Text>{"Assists: "}</Text>
           {names(assists)}
         </Text>
+      )}
+      {cards.length > 0 && (
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            justifyContent: side === "h" ? "flex-end" : "flex-start",
+            columnGap: 8,
+            rowGap: 2,
+            marginTop: 3,
+          }}
+        >
+          {cards.map((card) => (
+            <View
+              key={`${card.element}-${card.red ? "r" : "y"}`}
+              accessible
+              accessibilityLabel={`${name(card)}, ${card.red ? "red card" : "yellow card"}`}
+              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+            >
+              <CardMark color={card.color} />
+              <Text
+                style={{
+                  color: mine.has(card.element) ? GOOD : MUTED,
+                  fontSize: 10.5,
+                  lineHeight: 15,
+                }}
+              >
+                {name(card)}
+              </Text>
+            </View>
+          ))}
+        </View>
       )}
     </View>
   );
@@ -168,7 +215,7 @@ export function MatchDetails({ fixture, basics, mine }: { fixture: Fixture; basi
   if (events.length === 0) {
     return (
       <Text style={{ color: MUTED, fontSize: 11.5, textAlign: "center", paddingBottom: 10 }}>
-        {fixture.started ? "No cards, penalties or bonus yet." : "Not started yet."}
+        {fixture.started ? "No penalties or bonus yet." : "Not started yet."}
       </Text>
     );
   }

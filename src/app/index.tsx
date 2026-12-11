@@ -74,7 +74,7 @@ import { CardInfoSheet } from "../CardInfoSheet";
 import { SaveProgress } from "../SaveProgress";
 import { CameraIcon, SquadSnapshot } from "../SquadSnapshot";
 import { loadSquadDirect } from "../squadDirect";
-import { loadCardStats, saveCardStats } from "../cardStats";
+import { CARD_STAT_OPTIONS, loadCardStats, saveCardStats } from "../cardStats";
 import type { CardStatKey } from "../cardStats";
 import { APP_VERSION } from "../appInfo";
 import { FOOTER_HEIGHT, ScreenBackground, THEME, Wordmark } from "../theme";
@@ -93,7 +93,7 @@ import { ScoutPanel } from "../ScoutPanel";
 import { estimatePoints, teamXgcFromElements, withCleanSheetData } from "../gameweekAdvice";
 import { saveEstimateSnapshot } from "../estimateSnapshots";
 import { PlayerPicker } from "../PlayerPicker";
-import { SuggestionsButton, TransferSuggestions } from "../TransferSuggestions";
+import { TransferSuggestions } from "../TransferSuggestions";
 import { adviseTransfers, rowFromPlayer } from "../transferAdvice";
 import type { TransferSuggestion } from "../transferAdvice";
 import { SeasonInsights } from "../SeasonInsights";
@@ -2343,6 +2343,132 @@ export default function Index() {
 
   // Home's headline numbers: gameweek points (which open the breakdown),
   // season total and overall rank.
+  // Home and Transfers: the gameweek being picked, then the pitch tools
+  // (card info, and Insights on Home or suggested transfers on Transfers),
+  // in a row above the pitch so the pitch itself stays clean.
+  const renderPitchToolbar = () => {
+    if (!squad) return null;
+    return (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8, marginHorizontal: 2 }}>
+                  <View
+                    accessible
+                    accessibilityLabel={`Picking team for gameweek ${squad.gw}${squad.chip ? `, ${squad.chip} played` : ""}`}
+                    style={{
+                      height: 30,
+                      justifyContent: "center",
+                      borderRadius: 9,
+                      paddingHorizontal: 10,
+                      borderWidth: 1,
+                      borderColor: THEME.line,
+                      backgroundColor: THEME.surface,
+                    }}
+                  >
+                    <Text style={{ color: "#fff", fontSize: 12, fontWeight: "800" }}>
+                      GW {squad.gw}
+                      {squad.chip ? ` · ${squad.chip}` : ""}
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1 }} />
+                  <Pressable
+                    onPress={() => setShowCardInfo(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Card info: choose extra figures to show on player cards"
+                    hitSlop={4}
+                    style={({ pressed }) => ({
+                      height: 30,
+                      flexShrink: 1,
+                      minWidth: 0,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 4,
+                      borderRadius: 9,
+                      paddingHorizontal: 10,
+                      borderWidth: 1,
+                      borderColor: shownCardStats.length ? THEME.accentLine : THEME.line,
+                      backgroundColor: pressed ? THEME.surfaceRaised : THEME.surface,
+                    })}
+                  >
+                    <Text numberOfLines={1} style={{ flexShrink: 1, color: THEME.soft, fontSize: 12, fontWeight: "600" }}>
+                      View:{" "}
+                      <Text style={{ color: "#fff", fontWeight: "700" }}>
+                        {shownCardStats.length
+                          ? shownCardStats
+                              .map((key) => CARD_STAT_OPTIONS.find((option) => option.key === key)?.short ?? key)
+                              .join(" · ")
+                          : "Default"}
+                      </Text>
+                    </Text>
+                    <AppSymbol
+                      name={{ ios: "chevron.down", android: "expand_more", web: "expand_more" }}
+                      color={THEME.soft}
+                      size={14}
+                    />
+                  </Pressable>
+                  {mode === "transfers" ? (
+                    suggestionCount > 0 && !locked && (
+                      <Pressable
+                        onPress={() => {
+                          setSelectedPos(null);
+                          setPlayerSheetOpen(false);
+                          setShowChipMenu(false);
+                          setSuggestionsOpen(true);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Suggested transfers: ${suggestionCount}`}
+                        hitSlop={4}
+                        style={({ pressed }) => ({
+                          height: 30,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 5,
+                          borderRadius: 9,
+                          paddingHorizontal: 10,
+                          borderWidth: 1,
+                          borderColor: THEME.accentLine,
+                          backgroundColor: pressed ? "rgba(0, 217, 130, 0.2)" : "rgba(0, 217, 130, 0.1)",
+                        })}
+                      >
+                        <AppSymbol
+                          name={{ ios: "arrow.left.arrow.right", android: "swap_horiz", web: "swap_horiz" }}
+                          color={THEME.accent}
+                          size={14}
+                        />
+                        <Text style={{ color: THEME.accent, fontSize: 12, fontWeight: "700" }}>
+                          Suggested {suggestionCount}
+                        </Text>
+                      </Pressable>
+                    )
+                  ) : (
+                  <Pressable
+                    onPress={() => {
+                      setSelectedPos(null);
+                      setPlayerSheetOpen(false);
+                      setShowChipMenu(false);
+                      setScoutOpen(true);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Insights: facts on the coming gameweek"
+                    hitSlop={4}
+                    style={({ pressed }) => ({
+                      height: 30,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 5,
+                      borderRadius: 9,
+                      paddingHorizontal: 10,
+                      borderWidth: 1,
+                      borderColor: "rgba(242, 193, 78, 0.5)",
+                      backgroundColor: pressed ? "rgba(242, 193, 78, 0.18)" : "rgba(242, 193, 78, 0.1)",
+                    })}
+                  >
+                    <AppSymbol name={{ ios: "sparkles", android: "auto_awesome", web: "auto_awesome" }} color="#f2c14e" size={14} />
+                    <Text style={{ color: "#f2c14e", fontSize: 12, fontWeight: "700" }}>Insights</Text>
+                  </Pressable>
+                  )}
+                </View>
+    );
+  };
+
   const renderHomeSummary = () => {
     if (!squad) return null;
     const eventId = squad.eventId ?? squad.currentGw;
@@ -3157,12 +3283,12 @@ export default function Index() {
                   paddingHorizontal: 2,
                   marginBottom: showLeagues ? 0 : 2,
                   // Same height on every tab, so the logo never shifts.
-                  height: 28,
+                  height: 32,
                 }}
               >
                 {/* The logo never shrinks: whatever sits on the right gives way. */}
                 <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 0 }}>
-                  <Wordmark size={16} weight="900" />
+                  <Wordmark size={20} weight="900" />
                   {/* (No refresh button: every page refreshes with a pull down.) */}
                 </View>
 
@@ -3233,7 +3359,7 @@ export default function Index() {
                         )}
                       </Pressable>
                     </View>
-                  ) : mode === "transfers" || mode === "more" || mode === "matches" ? (
+                  ) : mode === "more" || mode === "matches" ? (
                     <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0, marginLeft: 10 }}>
                       <View
                         style={{
@@ -3253,41 +3379,58 @@ export default function Index() {
                           fontWeight: "500",
                         }}
                       >
-                        {mode === "more" ? "More" : mode === "matches" ? "Matches" : (squad.teamName || "Your team")}
+                        {mode === "more" ? "More" : "Matches"}
                       </Text>
                     </View>
                   ) : (
-                    // Home: the gameweek being picked (with any chip played),
-                    // then the team's name at the far right, as on Transfers
-                    // (it had a row of its own before; moved up here so the
-                    // pitch has more room). The lineup always edits the
-                    // upcoming gameweek; past ones are browsed from the points
-                    // page. A long team name ends in "…".
-                    <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0, marginLeft: 10, gap: 10 }}>
+                    // Home: the team's name in a pill, then the squad picture
+                    // (camera). The gameweek and the pitch tools sit in a
+                    // row under the headline numbers, keeping the pitch clear.
+                    <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0, marginLeft: 10, gap: 8 }}>
                       <View
-                        accessible
-                        accessibilityLabel={`Picking team for gameweek ${squad.gw}${squad.chip ? `, ${squad.chip} played` : ""}`}
                         style={{
-                          flexShrink: 0,
+                          flexShrink: 1,
+                          minWidth: 0,
+                          height: 32,
+                          justifyContent: "center",
                           borderRadius: 16,
-                          paddingHorizontal: 10,
-                          paddingVertical: 5,
+                          paddingHorizontal: 14,
                           borderWidth: 1,
-                          borderColor: "rgba(255,255,255,0.12)",
-                          backgroundColor: "rgba(21, 27, 44, 0.85)",
+                          borderColor: THEME.line,
+                          backgroundColor: THEME.surface,
                         }}
                       >
-                        <Text style={{ color: THEME.soft, fontSize: 11, fontWeight: "800" }}>
-                          GW {squad.gw}
-                          {squad.chip ? ` · ${squad.chip}` : ""}
-                        </Text>
-                      </View>
-                      <View style={{ flexDirection: "row", alignItems: "center", flexShrink: 1, minWidth: 0 }}>
-                        <View style={{ width: 3, height: 14, backgroundColor: GREEN, borderRadius: 2, marginRight: 6 }} />
-                        <Text numberOfLines={1} style={{ flexShrink: 1, color: "#fff", fontSize: 12, fontWeight: "500" }}>
+                        <Text numberOfLines={1} style={{ color: "#fff", fontSize: 13.5, fontWeight: "700" }}>
                           {squad.teamName || "Your team"}
                         </Text>
                       </View>
+                      {/* The squad picture: Home and Transfers only. */}
+                      {mode !== "leagues" && (
+                      <Pressable
+                        onPress={() => {
+                          setSelectedPos(null);
+                          setPlayerSheetOpen(false);
+                          setShowChipMenu(false);
+                          setSnapshotOpen(true);
+                        }}
+                        disabled={snapshotOpen}
+                        accessibilityRole="button"
+                        accessibilityLabel="Share a picture of your squad"
+                        hitSlop={6}
+                        style={({ pressed }) => ({
+                          width: 32,
+                          height: 32,
+                          borderRadius: 16,
+                          alignItems: "center",
+                          justifyContent: "center",
+                          borderWidth: 1,
+                          borderColor: THEME.line,
+                          backgroundColor: pressed ? THEME.surfaceRaised : THEME.surface,
+                        })}
+                      >
+                        <CameraIcon color={THEME.ink} size={17} />
+                      </Pressable>
+                      )}
                     </View>
                   )
                 )}
@@ -3301,6 +3444,8 @@ export default function Index() {
               {!showLeagues && mode === "lineup" && (
                 <View style={{ marginTop: 4, marginHorizontal: 2 }}>{renderHomeSummary()}</View>
               )}
+              {/* Home: the gameweek and the pitch tools, off the pitch. */}
+              {!showLeagues && mode === "lineup" && renderPitchToolbar()}
               {/* Row 2: Team Name with Green Accent Bar (left) and Points Button (right) */}
               {!showLeagues && mode !== "transfers" && mode !== "more" && mode !== "lineup" && mode !== "matches" && (
                 <View
@@ -3397,6 +3542,7 @@ export default function Index() {
                 chipLabel={pendingChip ? selectedChipOption?.label ?? "Chip active" : null}
                 squadValue={squadValueAfter}
               />
+              <View style={{ marginHorizontal: -2 }}>{mode === "transfers" && renderPitchToolbar()}</View>
             </Animated.View>
           )}
 
@@ -3559,129 +3705,6 @@ export default function Index() {
                           zIndex: 10,
                         }}
                       >
-                        {/* Top right: choose extra info for the cards (Home
-                            and Transfers each keep their own choice) */}
-                        {(mode === "lineup" || mode === "transfers") && (
-                          <Pressable
-                            onPress={() => setShowCardInfo(true)}
-                            accessibilityRole="button"
-                            accessibilityLabel="Card info: choose extra figures to show on player cards"
-                            style={({ pressed }) => ({
-                              position: "absolute",
-                              top: 8,
-                              right: 8,
-                              zIndex: 10,
-                              width: 38,
-                              height: 38,
-                              borderRadius: 19,
-                              alignItems: "center",
-                              justifyContent: "center",
-                              borderWidth: 1,
-                              borderColor: shownCardStats.length ? THEME.accentLine : "rgba(255, 255, 255, 0.14)",
-                              backgroundColor: pressed ? THEME.surfaceRaised : THEME.surface,
-                              elevation: 5,
-                              shadowColor: "#000",
-                              shadowOpacity: 0.3,
-                              shadowRadius: 6,
-                              shadowOffset: { width: 0, height: 2 },
-                            })}
-                          >
-                            <AppSymbol
-                              name={{ ios: "slider.horizontal.3", android: "tune", web: "tune" }}
-                              color={shownCardStats.length ? THEME.accent : THEME.ink}
-                              size={18}
-                            />
-                          </Pressable>
-                        )}
-                        {/* Top right (under card info on Home): a picture of
-                            the squad to share */}
-                        <Pressable
-                          onPress={() => {
-                            setSelectedPos(null);
-                            setPlayerSheetOpen(false);
-                            setShowChipMenu(false);
-                            setSnapshotOpen(true);
-                          }}
-                          disabled={snapshotOpen}
-                          accessibilityRole="button"
-                          accessibilityLabel="Share a picture of your squad"
-                          style={({ pressed }) => ({
-                            position: "absolute",
-                            top: 54,
-                            right: 8,
-                            zIndex: 10,
-                            width: 38,
-                            height: 38,
-                            borderRadius: 19,
-                            alignItems: "center",
-                            justifyContent: "center",
-                            borderWidth: 1,
-                            borderColor: "rgba(255, 255, 255, 0.14)",
-                            backgroundColor: pressed ? THEME.surfaceRaised : THEME.surface,
-                            elevation: 5,
-                            shadowColor: "#000",
-                            shadowOpacity: 0.3,
-                            shadowRadius: 6,
-                            shadowOffset: { width: 0, height: 2 },
-                          })}
-                        >
-                          <CameraIcon color={THEME.ink} size={18} />
-                        </Pressable>
-                        {/* Top right, left of card info (Transfers only):
-                            suggested transfers. */}
-                        {mode === "transfers" && suggestionCount > 0 && !locked && (
-                          <View style={{ position: "absolute", top: 8, right: 54, zIndex: 10 }}>
-                            <SuggestionsButton
-                              count={suggestionCount}
-                              onPress={() => {
-                                setSelectedPos(null);
-                                setPlayerSheetOpen(false);
-                                setShowChipMenu(false);
-                                setSuggestionsOpen(true);
-                              }}
-                            />
-                          </View>
-                        )}
-                        {/* Top right, left of card info (Home only): the
-                            Insights panel, which slides in from the right.
-                            Up here it stays clear of every player card. */}
-                        {mode === "lineup" && (
-                          <Pressable
-                            onPress={() => {
-                              setSelectedPos(null);
-                              setPlayerSheetOpen(false);
-                              setShowChipMenu(false);
-                              setScoutOpen(true);
-                            }}
-                            accessibilityRole="button"
-                            accessibilityLabel="Insights: facts on the coming gameweek"
-                            style={({ pressed }) => ({
-                              position: "absolute",
-                              top: 8,
-                              right: 54,
-                              zIndex: 10,
-                              width: 38,
-                              height: 38,
-                              borderRadius: 19,
-                              alignItems: "center",
-                              justifyContent: "center",
-                              borderWidth: 1,
-                              borderColor: "rgba(242, 193, 78, 0.5)",
-                              backgroundColor: pressed ? THEME.surfaceRaised : THEME.surface,
-                              elevation: 5,
-                              shadowColor: "#000",
-                              shadowOpacity: 0.3,
-                              shadowRadius: 6,
-                              shadowOffset: { width: 0, height: 2 },
-                            })}
-                          >
-                            <AppSymbol
-                              name={{ ios: "sparkles", android: "auto_awesome", web: "auto_awesome" }}
-                              color="#f2c14e"
-                              size={18}
-                            />
-                          </Pressable>
-                        )}
                         {/* Top Left Chip Button */}
                         <View
                           pointerEvents="box-none"

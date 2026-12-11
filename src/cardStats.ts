@@ -1,5 +1,5 @@
 // Extra information the user can choose to show on the home pitch's player
-// cards (up to two), remembered on the device.
+// cards (one at a time), remembered on the device.
 import { createContext } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { Row } from "./fpl";
@@ -7,7 +7,7 @@ import { estimatePoints } from "./gameweekAdvice";
 
 export type CardStatKey = "est" | "form" | "price" | "change" | "total" | "ppg" | "owned";
 
-export const MAX_CARD_STATS = 2;
+export const MAX_CARD_STATS = 1;
 // Home and Transfers each keep their own choice (Home's key is the original).
 export type CardStatsPage = "lineup" | "transfers";
 const STORAGE_KEYS: Record<CardStatsPage, string> = {

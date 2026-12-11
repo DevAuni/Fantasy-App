@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Skippr — Redesigned Lineup UI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #05080f;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 24px 12px;
+      color: #f8fafc;
+    }
+
+    /* Phone Frame */
+    .phone {
+      width: 390px;
+      height: 844px;
+      background: #0c1220;
+      border-radius: 40px;
+      border: 6px solid #1e293b;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.75);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    /* Status Bar */
+    .status-bar {
+      height: 30px;
+      padding: 8px 22px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+    .status-icons { display: flex; gap: 6px; align-items: center; }
+
+    /* Top App Header */
+    .header {
+      padding: 10px 16px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.4px;
+    }
+    .brand-dot {
+      width: 7px;
+      height: 7px;
+      background: #22c55e;
+      border-radius: 50%;
+      box-shadow: 0 0 8px #22c55e;
+    }
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .team-pill {
+      background: #161f33;
+      border: 1px solid #26334d;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #f1f5f9;
+    }
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: #161f33;
+      border: 1px solid #26334d;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #cbd5e1;
+    }
+
+    /* Stats Summary Bar */
+    .stats-card {
+      margin: 4px 14px 10px;
+      background: #131b2e;
+      border: 1px solid #222f4a;
+      border-radius: 14px;
+      display: grid;
+      grid-template-columns: 1.05fr 1fr 1.15fr;
+      overflow: hidden;
+    }
+    .stat-col {
+      padding: 10px 12px;
+      position: relative;
+    }
+    .stat-col:not(:last-child)::after {
+      content: "";
+      position: absolute;
+      right: 0;
+      top: 18%;
+      height: 64%;
+      width: 1px;
+      background: #23304c;
+    }
+    .stat-col.highlight {
+      background: rgba(34, 197, 94, 0.06);
+    }
+    .stat-label {
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: #94a3b8;
+      margin-bottom: 3px;
+      text-transform: uppercase;
+    }
+    .stat-col.highlight .stat-label { color: #4ade80; }
+    .stat-value {
+      font-size: 16px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #f8fafc;
+    }
+    .rank-delta {
+      font-size: 11px;
+      font-weight: 700;
+      color: #4ade80;
+      margin-left: 4px;
+    }
+
+    /* Pitch Context & Action Strip */
+    .toolbar {
+      padding: 0 14px 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .gw-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .gw-badge {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #f8fafc;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 7px;
+    }
+    .deadline {
+      font-size: 11px;
+      color: #94a3b8;
+      font-weight: 500;
+    }
+    .tool-pills {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .tool-pill {
+      background: #161f33;
+      border: 1px solid #26334d;
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 9px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .tool-pill.ai {
+      border-color: rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.1);
+      color: #fcd34d;
+    }
+
+    /* Pitch Canvas */
+    .pitch {
+      flex: 1;
+      margin: 0 10px;
+      border-radius: 18px 18px 14px 14px;
+      background: repeating-linear-gradient(
+        90deg,
+        #114724 0px,
+        #114724 34px,
+        #14522a 34px,
+        #14522a 68px
+      );
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      position: relative;
+      padding: 10px 8px 8px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+
+    /* Subtle Pitch Markings */
+    .pitch-box-top {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 170px;
+      height: 70px;
+      border: 1.5px solid rgba(255, 255, 255, 0.18);
+      border-top: none;
+      pointer-events: none;
+    }
+    .pitch-midline {
+      position: absolute;
+      top: 52%;
+      left: 0;
+      right: 0;
+      height: 1.5px;
+      background: rgba(255, 255, 255, 0.16);
+      pointer-events: none;
+    }
+    .pitch-circle {
+      position: absolute;
+      top: 52%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 84px;
+      height: 84px;
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    .row {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      position: relative;
+      z-index: 2;
+    }
+    .row.mid { gap: 7px; }
+
+    /* Redesigned Player Card */
+    .card {
+      width: 78px;
+      height: 92px;
+      border-radius: 10px;
+      background: linear-gradient(160deg, rgba(22, 31, 48, 0.94), rgba(11, 16, 28, 0.96));
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.38);
+      position: relative;
+    }
+    .card.star {
+      border: 1.5px solid #f59e0b;
+      background: linear-gradient(160deg, rgba(66, 44, 12, 0.92), rgba(15, 20, 34, 0.96));
+    }
+
+    /* Card Zone 1: Top Meta */
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 5px 0;
+      height: 18px;
+      z-index: 2;
+    }
+    .badge-left {
+      font-size: 8.5px;
+      font-weight: 800;
+      border-radius: 999px;
+      min-width: 15px;
+      height: 15px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 3px;
+    }
+    .badge-c { background: #f59e0b; color: #0f172a; }
+    .badge-v { background: #e2e8f0; color: #0f172a; }
+    .badge-star { color: #fbbf24; font-size: 11px; background: transparent; padding: 0; }
+    .badge-sub {
+      font-size: 8px;
+      font-weight: 700;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 4px;
+      padding: 1px 4px;
+    }
+    .club {
+      font-size: 8.5px;
+      font-weight: 800;
+      color: #cbd5e1;
+      letter-spacing: 0.3px;
+    }
+
+    /* Card Zone 2: Clean Jersey Silhouette */
+    .avatar-wrap {
+      flex: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      margin-top: -2px;
+    }
+
+    /* Card Zone 3: Name */
+    .player-name {
+      background: rgba(9, 13, 22, 0.88);
+      text-align: center;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: #ffffff;
+      padding: 2.5px 3px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    /* Card Zone 4: WCAG-Safe Fixture Pill */
+    .fixture {
+      text-align: center;
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 3px 0;
+      letter-spacing: 0.2px;
+    }
+    .fix-easy { background: #4ade80; color: #052e16; }   /* 7.6:1 contrast */
+    .fix-med  { background: #e2e8f0; color: #0f172a; }   /* 14.2:1 contrast */
+    .fix-hard { background: #dc2626; color: #ffffff; }   /* 4.8:1 contrast */
+
+    /* Substitutes Bench (Legible Slate Surface) */
+    .bench {
+      margin: 8px 10px 8px;
+      background: #0f172a;
+      border: 1px solid #22304a;
+      border-radius: 14px;
+      padding: 7px 8px 9px;
+    }
+    .bench-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      padding: 0 4px;
+    }
+    .bench-title {
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #94a3b8;
+    }
+    .bench-hint {
+      font-size: 9.5px;
+      color: #64748b;
+      font-weight: 600;
+    }
+    .bench-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+    }
+    .bench .card {
+      width: 100%;
+      height: 86px;
+      background: linear-gradient(160deg, #172033, #0d1322);
+      border-color: #293652;
+    }
+
+    /* Bottom Navigation */
+    .bottom-nav {
+      height: 62px;
+      background: #090e1a;
+      border-top: 1px solid #1e293b;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding-bottom: 6px;
+    }
+    .nav-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #64748b;
+      position: relative;
+    }
+    .nav-item.active {
+      color: #22c55e;
+    }
+    .nav-item.active::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      width: 34px;
+      height: 2.5px;
+      border-radius: 0 0 3px 3px;
+      background: #22c55e;
+    }
+  </style>
+</head>
+<body>
+
+<div class="phone">
+  <!-- Status Bar -->
+  <div class="status-bar">
+    <span>12:12</span>
+    <div class="status-icons">
+      <span>5G</span>
+      <svg width="14" height="10" viewBox="0 0 16 12" fill="currentColor"><path d="M8 9.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3zm-3.5-2a5 5 0 017 0l-1 1.2a3.5 3.5 0 00-5 0l-1-1.2zm-3-2.8a9 9 0 0113 0l-1 1.2a7.5 7.5 0 00-11 0l-1-1.2z"/></svg>
+      <svg width="10" height="12" viewBox="0 0 10 14" fill="currentColor"><rect x="3" y="0" width="4" height="1.5" rx="0.5"/><rect x="1" y="2" width="8" height="11" rx="1.5"/></svg>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="brand">
+      Skippr <span class="brand-dot"></span>
+    </div>
+    <div class="header-actions">
+      <div class="team-pill">
+        ChikiChu
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+      </div>
+      <div class="icon-btn" title="Share Lineup">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats Card -->
+  <div class="stats-card">
+    <div class="stat-col highlight">
+      <div class="stat-label">GW 14 PTS</div>
+      <div class="stat-value">
+        48
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.5"><path d="M9 18l6-6-6-6"/></svg>
+      </div>
+    </div>
+    <div class="stat-col">
+      <div class="stat-label">26/27 TOTAL</div>
+      <div class="stat-value">325</div>
+    </div>
+    <div class="stat-col">
+      <div class="stat-label">OVERALL RANK</div>
+      <div class="stat-value">
+        <span>11.0M <span class="rank-delta">▲102</span></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <div class="gw-meta">
+      <span class="gw-badge">GW 15</span>
+      <span class="deadline">Fri 18:30</span>
+    </div>
+    <div class="tool-pills">
+      <div class="tool-pill">
+        View: Fixtures
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
+      </div>
+      <div class="tool-pill ai">✨ AI Pick</div>
+      <div class="tool-pill" style="padding:5px 7px;">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M1 14h6m2-6h6m2 8h6"/></svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pitch -->
+  <div class="pitch">
+    <div class="pitch-box-top"></div>
+    <div class="pitch-midline"></div>
+    <div class="pitch-circle"></div>
+
+    <!-- GK -->
+    <div class="row">
+      <div class="card">
+        <div class="card-top"><span class="badge-left badge-v">V</span><span class="club">TOT</span></div>
+        <div class="avatar-wrap">
+          <svg width="36" height="34" viewBox="0 0 40 38"><circle cx="20" cy="9" r="6" fill="#d6a58b"/><path d="M8 38c0-9 5-15 12-15s12 6 12 15z" fill="#ec4899"/><path d="M12 24l-5 6 4 3 3-5zM28 24l5 6-4 3-3-5z" fill="#1e293b"/></svg>
+        </div>
+        <div class="player-name">Kinsky</div>
+        <div class="fixture fix-easy">HUL (A)</div>
+      </div>
+    </div>
+
+    <!-- DEF -->
+    <div class="row">
+      <div class="card">
+        <div class="card-top"><span></span><span class="club">BHA</span></div>
+        <div class="avatar-wrap">
+          <svg width="36" height="34" viewBox="0 0 40 38"><circle cx="20" cy="9" r="6" fill="#d6a58b"/><path d="M8 38c0-9 5-15 12-15s12 6 12 15z" fill="#2563eb"/><rect x="15" y="23" width="3" height="15" fill="#fff"/><rect x="22" y="23" width="3" height="15" fill="#fff"/></svg>
+        </div>
+        <div class="player-name">De Cuyper</div>
+        <div class="fixture fix-med">EVE (H)</div>
+      </div>
+
+      <div class="card">
+        <div class="card-top"><span class="badge-left badge-c">C</span><span class="club">BHA</span></div>
+        <div class="avatar-wrap">
+          <svg width="36" height="34" viewBox="0 0 40 38"><circle cx="20" cy="9" r="6" fill="#d6a58b"/><path d="M8 38c0-9 5-15 12-15s12 6 12 15z" fill="#2563eb"/><rect x="15" y="23" width="3" height="15" fill="#fff"/><rect x="22" y="23" width="3" height="15" fill="#fff"/></svg>
+        </div>
+        <div class="player-name">Vuskovic</div>
+        <div class="fixture fix-med">EVE (H)</div>
+      </div>
+
+      <div class="card">
+        <div class="card-top"><span></span><span class="club">TOT</span></div>
+        <div class="avatar-wrap">
+          <svg width="36" height="34" viewBox="0 0 40 38"><circle cx="20" cy="9" r="6" fill="#d6a58b"/><path d="M8 38c0-9 5-15 12-15s12 6 12 15z" fill="#f1f5f9"/><path d="M16 23h8l-4 3z" fill="#1e293b"/></svg>
+        </div>
+        <div class="player-name">Van Hecke</div>
+        <div class="fixture fix-easy">HUL (A)</div>
+      </div>
+    </div>
+
+    <!-- MID -->
+    <div class="row mid">
+      <div class="card star">
+        <div class="card-top"><span class="badge-left badge-star">★</span><span class="club">LIV</span></div>
+        <div class="avatar-wrap">
+          <svg width="34" height="32" viewBox="0 0 40 38"><circle cx="20" cy="9" r="6" fill="#d6a58b"/><path d="M8 38c0-9 5-15 12-15s12 6 12 15z" fill="#b91c1c"/></svg>
+        </div>
+        <div class="player-name">Wirtz</div>
+        <div class="fixture fix-med">LEE (H)</div>
+      </div>
+
+      <div class="card">
+        <div class="card-top"><span></span><span class="club">BHA</span></div>
+        <div class="avatar-wrap">
+          <svg width="34" height="32" viewBox="0 0 40 38"><circle cx="20" cy="9" r="6" fill="#d6a58b"/><path d="M8 38c0-9 5-15 12-15s12 6 12 15z" fill="#2563eb"/><rect x="15" y="23" width="3" height="15" fill="#fff"/><rect x="22" y="23" width="3" height="15" fill="#fff"/></svg>
+        </div>
+        <div class="player-name">Groß</div>
+        <div class="fixture fix-med">EVE (H)</div>
+      </div>
+
+      <div class="card">
+        <div class="card-top"><span></span><span class="club">HUL</span></div>
+        <div class="avatar-wrap">
+          <svg width="34" height="32" viewBox="0 0 40 38"><circle cx="20" cy="9" r="6" fill="#b68368"/><path d="M8 38c0-9 5-15 12-15s12 6 12 15z" fill="#d97706"/><rect x="16" y="23" width="2.5" height="15" fill="#111827"/><rect x="21.5" y="23" width="2.5" height="15" fill="#111827"/></svg>
+        </div>
+        <div class="player-name">Belloumi</div>
+        <div class="fixture fix-med">TOT (H)</div>
+      </div>
+
+      <div class="card star">
+        <div class="card-top"><span class="badge-left badge-star">★</span><span class="club">NEW</span></div>
+        <div class="avatar-wrap">
+          <svg width="34" height="32" viewBox="0 0 40 38"><circle cx="20" cy="9" r="6" fill="#d6a58b"/><path d="M8 38c0-9 5-15 12-15s12 6 12 15z" fill="#111827"/><rect x="14" y="23" width="3.5" height="15" fill="#fff"/><rect x="22.5" y="23" width="3.5" height="15" fill="#fff"/></svg>
+        </div>
+        <div class="player-name">Barnes</div>
+        <div class="fixture fix-easy">IPS (A)</div>
+      </div>
+    </div>
+
+    <!-- FWD -->
+    <div class="row">
+      <div class="card">
+        <div class="card-top"><span></span><span class="club">MCI</span></div>
+        <div class="avatar-wrap">
+          <svg width="36" height="34" viewBox="0 0 40 38"><circle cx="20" cy="9" r="6" fill="#e0b59c"/><path d="M8 38c0-9 5-15 12-15s12 6 12 15z" fill="#38bdf8"/></svg>
+        </div>
+        <div class="player-name">Haaland</div>
+        <div class="fixture fix-hard">CHE (H)</div>
+      </div>
+
+      <div class="card">
+        <div class="card-top"><span></span><span class="club">LIV</span></div>
+        <div class="avatar-wrap">
+          <svg width="36" height="34" viewBox="0 0 40 38"><circle cx="20" cy="9" r="6" fill="#b68368"/><path d="M8 38c0-9 5-15 12-15s12 6 12 15z" fill="#b91c1c"/></svg>
+        </div>
+        <div class="player-name">Isak</div>
+        <div class="fixture fix-med">LEE (H)</div>
+      </div>
+
+      <div class="card">
+        <div class="card-top"><span></span><span class="club">BOU</span></div>
+        <div class="avatar-wrap">
+          <svg width="36" height="34" viewBox="0 0 40 38"><circle cx="20" cy="9" r="6" fill="#c9967a"/><path d="M8 38c0-9 5-15 12-15s12 6 12 15z" fill="#991b1b"/><rect x="14" y="23" width="3.5" height="15" fill="#111827"/><rect x="22.5" y="23" width="3.5" height="15" fill="#111827"/></svg>
+        </div>
+        <div class="player-name">Evanilson</div>
+        <div class="fixture fix-hard">ARS (H)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Substitutes -->
+  <div class="bench">
+    <div class="bench-header">
+      <span class="bench-title">SUBSTITUTES</span>
+      <span class="bench-hint">Tap to swap or reorder</span>
+    </div>
+    <div class="bench-row">
+      <div class="card">
+        <div class="card-top"><span class="badge-sub">GKP</span><span class="club">ARS</span></div>
+        <div class="avatar-wrap">
+          <svg width="30" height="28" viewBox="0 0 40 38"><circle cx="20" cy="9" r="6" fill="#d6a58b"/><path d="M8 38c0-9 5-15 12-15s12 6 12 15z" fill="#dc2626"/><path d="M12 24l-5 6 4 3 3-5zM28 24l5 6-4 3-3-5z" fill="#f8fafc"/></svg>
+        </div>
+        <div class="player-name">Raya</div>
+        <div class="fixture fix-med">BOU (H)</div>
+      </div>
+
+      <div class="card">
+        <div class="card-top"><span class="badge-sub">1•DEF</span><span class="club">LEE</span></div>
+        <div class="avatar-wrap">
+          <svg width="30" height="28" viewBox="0 0 40 38"><circle cx="20" cy="9" r="6" fill="#b68368"/><path d="M8 38c0-9 5-15 12-15s12 6 12 15z" fill="#e2e8f0"/><path d="M16 23h8l-4 3z" fill="#2563eb"/></svg>
+        </div>
+        <div class="player-name">Bogle</div>
+        <div class="fixture fix-hard">LIV (A)</div>
+      </div>
+
+      <div class="card">
+        <div class="card-top"><span class="badge-sub">2•MID</span><span class="club">BOU</span></div>
+        <div class="avatar-wrap">
+          <svg width="30" height="28" viewBox="0 0 40 38"><circle cx="20" cy="9" r="6" fill="#c9967a"/><path d="M8 38c0-9 5-15 12-15s12 6 12 15z" fill="#991b1b"/><rect x="14" y="23" width="3.5" height="15" fill="#111827"/><rect x="22.5" y="23" width="3.5" height="15" fill="#111827"/></svg>
+        </div>
+        <div class="player-name">Tavernier</div>
+        <div class="fixture fix-hard">ARS (A)</div>
+      </div>
+
+      <div class="card">
+        <div class="card-top"><span class="badge-sub">3•DEF</span><span class="club">LEE</span></div>
+        <div class="avatar-wrap">
+          <svg width="30" height="28" viewBox="0 0 40 38"><circle cx="20" cy="9" r="6" fill="#b68368"/><path d="M8 38c0-9 5-15 12-15s12 6 12 15z" fill="#e2e8f0"/><path d="M16 23h8l-4 3z" fill="#2563eb"/></svg>
+        </div>
+        <div class="player-name">Justin</div>
+        <div class="fixture fix-hard">LIV (A)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation -->
+  <div class="bottom-nav">
+    <div class="nav-item active">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7l3 2.2-1.1 3.5h-3.8L9 9.2z"/></svg>
+      Lineup
+    </div>
+    <div class="nav-item">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 16l-4-4 4-4M3 12h14M17 8l4 4-4 4M21 12H7"/></svg>
+      Transfers
+    </div>
+    <div class="nav-item">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4a2 2 0 01-2-2V5h4m12 4h2a2 2 0 002-2V5h-4M6 4h12v6a6 6 0 01-12 0V4zm6 12v4m-4 0h8"/></svg>
+      Leagues
+    </div>
+    <div class="nav-item">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18" cy="12" r="1.8"/></svg>
+      More
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

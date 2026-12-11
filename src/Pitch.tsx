@@ -93,6 +93,33 @@ function avatarArtSize(height: number) {
 // less shirt above the name plate.
 const CARD_AVATAR_SCALE = 1.12;
 const CARD_AVATAR_OFFSET = -0.045;
+// TEST STYLE ("flat"): plain dark cards with a small kit avatar in the
+// middle, the club top right and the fixture (in its difficulty colour) at
+// the foot, in place of the club-colour shield art. In-form (elite) cards are
+// tinted gold with a star. false: back to the shield cards.
+const FLAT_CARDS = true;
+// The flat style's plain navy background. false: the flat layout on the
+// shield cards' own art (club colours, pattern, fade, gold frame).
+const FLAT_BACKGROUND = false;
+const FLAT_AVATAR_SCALE = 0.84;
+const FLAT_AVATAR_OFFSET = 0.07;
+const FLAT_STYLE = {
+  normal: {
+    backgroundImage: "linear-gradient(180deg, #1b2438 0%, #121a2b 100%)",
+    backgroundColor: "#151d30",
+    borderColor: "rgba(255, 255, 255, 0.08)",
+  },
+  elite: {
+    backgroundImage: "linear-gradient(180deg, #5b3f14 0%, #2d200d 100%)",
+    backgroundColor: "#3d2b10",
+    borderColor: "#f2a93b",
+  },
+  hero: {
+    backgroundImage: "linear-gradient(180deg, #43306b 0%, #1f1736 100%)",
+    backgroundColor: "#2d2148",
+    borderColor: "#b89cff",
+  },
+};
 const SHIELD_FADE = require("../assets/images/card-shield-fade.png");
 const ELITE_PATTERN = require("../assets/images/card-shield-elite-pattern.png");
 // Normal cards: the same texture in soft white (no gold, sparkles or shimmer).
@@ -218,6 +245,10 @@ const DESIGN_CARD_WIDTH = 72;
 const ROW_PADDING = 3;
 // Shield cards: the least vertical space between two rows of starters.
 const ROW_GAP = 8;
+// Transfers: cards this much larger than the row space alone allows, taken
+// from the gaps between the rows (its taller header leaves the pitch less
+// height than Home's). About 5% uses roughly half of those gaps.
+const TRANSFERS_CARD_SCALE = 1.05;
 // The "Substitutes" label at the top of the bench tray.
 const BENCH_LABEL_HEIGHT = 13;
 // The gap between neighbouring cards: one fixed value for every row (a row
@@ -285,7 +316,7 @@ const SHIELD_RATIO = 1.0;
 const SHIELD_FOOTER = 0.34;
 // Cards take this much of the room there is for them, so they stand a little
 // apart instead of filling every row.
-const SHIELD_FILL = 0.94;
+const SHIELD_FILL = 0.99;
 function shieldSize(metrics: PitchMetrics, compact: boolean, benched: boolean) {
   // (Compact pitches used to shrink cards by 6%; no longer, so Home and
   // Transfers cards are as wide as the Points page's for the same room.)
@@ -427,6 +458,10 @@ function pitchNameFont(
 // letting the longest name fill a little more of its plate. Still one size
 // for every name, and still never cut.
 const LINEUP_NAME_SCALE = 1.1;
+// Names a little larger than "the longest name just fits": the odd long name
+// shrinks itself a touch to fit its plate (adjustsFontSizeToFit, down to
+// 80%), the rest get the bigger size. 1: every name exactly one size.
+const NAME_BOOST = 1.1;
 const LINEUP_NAME_FILL = NAME_TEXT_SHARE;
 // Names are measured on the phone, in the real font, at this size (see
 // NameMeasurer); every name is then drawn at the largest size at which the
@@ -440,18 +475,19 @@ function nameFontFor(
   compact: boolean,
   widestName: number | null,
 ) {
-  const lineup = layoutKey === "lineup";
-  const cap = NAME_RATIO_MAX * (lineup ? LINEUP_NAME_SCALE : 1);
+  // Home and Transfers: the larger names.
+  const lineup = layoutKey === "lineup" || layoutKey === "transfers";
+  const cap = NAME_RATIO_MAX * (lineup ? LINEUP_NAME_SCALE : 1) * NAME_BOOST;
   if (widestName == null || widestName <= 0) {
     return lineup
-      ? pitchNameFont(players, metrics, compact, cap, LINEUP_NAME_FILL)
-      : pitchNameFont(players, metrics, compact);
+      ? pitchNameFont(players, metrics, compact, cap, LINEUP_NAME_FILL * NAME_BOOST)
+      : pitchNameFont(players, metrics, compact, cap, NAME_TEXT_SHARE * NAME_BOOST);
   }
   const card = shieldSize(metrics, compact, false).width;
   // The plate's text room: the card less the plate's insets, padding and
   // edge, with a hair spare for rounding.
   const room = card * (1 - 2 * PLATE_INSET) - 3;
-  const fitted = (room / widestName) * NAME_MEASURE_SIZE * 0.98;
+  const fitted = (room / widestName) * NAME_MEASURE_SIZE * 0.98 * NAME_BOOST;
   return Math.max(7, Math.floor(Math.min(card * cap, fitted) * 2) / 2);
 }
 
@@ -579,6 +615,8 @@ function PlayerAvatar({
 
   const { width, height, face, footer } = shieldSize(metrics, compact, benched);
   const epic = card?.hero ? EPIC_STYLE.hero : card?.elite ? EPIC_STYLE.elite : null;
+  const flat = FLAT_CARDS && !!card;
+  const flatBg = flat && FLAT_BACKGROUND;
   // Selected players keep the selection colour; epic cards letter in gold
   // (or holo violet); the rest in white.
   const ink = card?.highlight ?? epic?.ink ?? "#ffffff";
@@ -621,6 +659,22 @@ function PlayerAvatar({
           height,
         }}
       >
+        {flatBg ? (
+          <View
+            pointerEvents="none"
+            style={{
+              position: "absolute",
+              top: 0,
+              left: 0,
+              width,
+              height: art,
+              borderRadius: Math.round(width * 0.1),
+              borderWidth: card?.hero || card?.elite ? 1.5 : 1,
+              ...FLAT_STYLE[card?.hero ? "hero" : card?.elite ? "elite" : "normal"],
+            }}
+          />
+        ) : (
+          <>
         {(card?.elite || card?.hero) && <CardGlow hero={!!card.hero} width={width} height={art} />}
         <Image
           // The club colours card, or a neutral slate one for an unknown club.
@@ -629,7 +683,9 @@ function PlayerAvatar({
           accessible={false}
           style={{ position: "absolute", top: 0, left: 0, width, height: art }}
         />
-        {!!card && (
+          </>
+        )}
+        {!!card && !flatBg && (
           <Image
             source={card.hero ? HERO_PATTERN : card.elite ? ELITE_PATTERN : CARD_PATTERN}
             cachePolicy="memory-disk"
@@ -664,12 +720,12 @@ function PlayerAvatar({
               // About the card's width, so the whole shirt (sleeves
               // included) shows and the kit, not the head, gives the card
               // its identity. The head sits just under the card's top edge.
-              ...avatarArtSize(width * CARD_AVATAR_SCALE),
-              marginTop: Math.round(face * CARD_AVATAR_OFFSET),
+              ...avatarArtSize(width * (flat ? FLAT_AVATAR_SCALE : CARD_AVATAR_SCALE)),
+              marginTop: Math.round(face * (flat ? FLAT_AVATAR_OFFSET : CARD_AVATAR_OFFSET)),
               flexShrink: 0,
             }}
           />
-          {(card?.elite || card?.hero) && (
+          {(card?.elite || card?.hero) && !flatBg && (
             <Shimmer
               width={width}
               height={Math.round(face * 0.93)}
@@ -677,6 +733,7 @@ function PlayerAvatar({
             />
           )}
         </View>
+        {!flatBg && (
         <Image
           source={SHIELD_FADE}
           cachePolicy="memory-disk"
@@ -684,8 +741,30 @@ function PlayerAvatar({
           accessible={false}
           style={{ position: "absolute", top: 0, left: 0, width, height: art }}
         />
+        )}
         {!!card && (
           <>
+            {/* Flat cards: no position or form in the corner; in-form
+                players get a gold star there instead. */}
+            {flat && card.elite && (
+              <Text
+                pointerEvents="none"
+                allowFontScaling={false}
+                style={{
+                  position: "absolute",
+                  top: clubTop + clubDrop,
+                  left: Math.round(width * 0.08),
+                  color: "#f2c14e",
+                  fontSize: clubFont + 1,
+                  lineHeight: clubLine,
+                  includeFontPadding: false,
+                  zIndex: 2,
+                }}
+              >
+                ★
+              </Text>
+            )}
+            {!flat && (
             <View
               pointerEvents="none"
               style={{
@@ -741,6 +820,7 @@ function PlayerAvatar({
                 {card.position}
               </Text>
             </View>
+            )}
             {!!card.priceChange && (
               <View
                 pointerEvents="none"
@@ -781,7 +861,9 @@ function PlayerAvatar({
             {(card.stats ?? []).slice(0, 2).map((stat, index) => {
               // Which corner: the second figure, or one marked for the right
               // (the price change, kept clear of the C/V armband on the left).
-              const right = stat.right ?? index === 1;
+              // Flat cards: always the right, under the club, as the C/V
+              // armband takes the top-left corner.
+              const right = flat || (stat.right ?? index === 1);
               // The price change stands out: full strength, small (clear of the face),
               // on a dark tag.
               const focus = stat.key === "change";
@@ -946,7 +1028,7 @@ function PlayerAvatar({
             {card.footer}
           </View>
         )}
-        {(card?.elite || card?.hero) && (
+        {(card?.elite || card?.hero) && !flatBg && (
           <Image
             source={card.hero ? HERO_FRAME : ELITE_FRAME}
             cachePolicy="memory-disk"
@@ -2160,9 +2242,11 @@ function PlayerCard({
                   accessible={false}
                   style={{
                     position: "absolute",
-                    top: Math.round(armCard.face * 0.6 - armband / 2),
+                    // Flat cards: in the top-left corner (over the star of
+                    // an in-form captain).
+                    top: FLAT_CARDS ? Math.round(armCard.width * 0.06) : Math.round(armCard.face * 0.6 - armband / 2),
                     // The box is exactly the card, so measure from its edge.
-                    left: Math.round(armCard.width * 0.17 - armband / 2),
+                    left: FLAT_CARDS ? Math.round(armCard.width * 0.06) : Math.round(armCard.width * 0.17 - armband / 2),
                     zIndex: 12,
                   }}
                 >
@@ -2508,7 +2592,7 @@ export function Pitch({
       : (pitchHeight - 19 - startersPadding - 16 - 17 - BENCH_LABEL_HEIGHT - ROW_GAP * 4 - 6) / 5;
   const metrics = computeMetrics(
     measuredWidth ?? windowWidth - 16,
-    shieldRow,
+    shieldRow == null ? null : shieldRow * (layoutKey === "transfers" ? TRANSFERS_CARD_SCALE : 1),
     perRow,
   );
 

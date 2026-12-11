@@ -96,7 +96,7 @@ export function SquadSummaryBar({
 }: Props) {
   const moved = rankChange != null && rankChange !== 0 && !!overallRank;
   const up = moved && rankChange > 0;
-  const gwLabel = gameweek ? `GW ${gameweek} ${compact ? "PTS" : "POINTS"}` : compact ? "GW PTS" : "GW POINTS";
+  const gwLabel = gameweek ? `GW ${gameweek} PTS` : "GW PTS";
   const cellPadding = compact ? { paddingHorizontal: 8, paddingVertical: 1 } : { paddingHorizontal: 10, paddingVertical: 5 };
 
   return (
@@ -135,7 +135,7 @@ export function SquadSummaryBar({
               <LiveDot color={GREEN} />
             )}
             <Label color={GREEN} compact={compact}>
-              {live ? (compact ? "LIVE PTS" : "LIVE POINTS") : gwLabel}
+              {live ? "LIVE PTS" : gwLabel}
             </Label>
           </View>
           <Value compact={compact} color={gameweekPoints != null && gameweekPoints < 0 ? RED : "#ffffff"}>
@@ -154,7 +154,7 @@ export function SquadSummaryBar({
         accessibilityLabel={`Season ${season} total: ${totalPoints ?? "no"} points`}
         style={{ flex: 1, justifyContent: "center", ...cellPadding }}
       >
-        <Label compact={compact}>{compact ? "SEASON" : `SEASON ${season}`}</Label>
+        <Label compact={compact}>{compact ? "TOTAL" : `${season.replace("-", "/")} TOTAL`}</Label>
         <Value compact={compact}>{totalPoints == null ? "—" : formatNumber(totalPoints)}</Value>
       </View>
 
