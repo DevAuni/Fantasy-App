@@ -57,7 +57,7 @@ function Label({ children, color = MUTED, compact = false }: { children: string;
   );
 }
 
-function Value({ children, color = "#ffffff", compact = false }: { children: string; color?: string; compact?: boolean }) {
+function Value({ children, color = THEME.ink, compact = false }: { children: string; color?: string; compact?: boolean }) {
   return (
     <Text
       numberOfLines={1}
@@ -138,7 +138,7 @@ export function SquadSummaryBar({
               {live ? "LIVE PTS" : gwLabel}
             </Label>
           </View>
-          <Value compact={compact} color={gameweekPoints != null && gameweekPoints < 0 ? RED : "#ffffff"}>
+          <Value compact={compact} color={gameweekPoints != null && gameweekPoints < 0 ? RED : THEME.ink}>
             {gameweekPoints == null ? "—" : formatNumber(gameweekPoints)}
           </Value>
         </View>

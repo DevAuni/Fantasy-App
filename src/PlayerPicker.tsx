@@ -3,7 +3,7 @@
 // who is being sold, what he sells for, and the budget for the new signing.
 // Tapping a player opens his profile, where he can be signed.
 import { useMemo, useState } from "react";
-import { FlatList, Modal, Pressable, Text, TextInput, View } from "react-native";
+import { FlatList, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Player, PlayerFixture, Row } from "./fpl";
 import { availability } from "./availability";
@@ -26,7 +26,49 @@ const COL_FORM = 38;
 const COL_PTS = 38;
 const COL_PRICE = 74;
 
-type SortMode = "pts" | "form" | "cost-desc" | "cost-asc";
+// More ways to rank the market, from FPL's season stats for each player
+// (bootstrap-static). Picking one sorts by it, highest first, and shows it in
+// the table's second column in place of form.
+type StatKey = "goals" | "assists" | "cs" | "owned" | "xgi" | "bonus" | "saves" | "mins" | "ppm" | "in";
+const STAT_SORTS: {
+  key: StatKey;
+  label: string;
+  // Column heading while it's the sort.
+  short: string;
+  value: (e: FplElement) => number;
+  format?: (value: number) => string;
+}[] = [
+  { key: "goals", label: "Goals", short: "GLS", value: (e) => e.goals_scored },
+  { key: "assists", label: "Assists", short: "AST", value: (e) => e.assists },
+  { key: "cs", label: "Clean sheets", short: "CS", value: (e) => e.clean_sheets },
+  {
+    key: "owned",
+    label: "Selected by",
+    short: "SEL",
+    value: (e) => parseFloat(e.selected_by_percent) || 0,
+    format: (v) => `${v.toFixed(v >= 10 ? 0 : 1)}%`,
+  },
+  {
+    key: "xgi",
+    label: "xGI",
+    short: "xGI",
+    value: (e) => parseFloat(e.expected_goal_involvements) || 0,
+    format: (v) => v.toFixed(1),
+  },
+  { key: "bonus", label: "Bonus", short: "BON", value: (e) => e.bonus },
+  { key: "saves", label: "Saves", short: "SVS", value: (e) => e.saves },
+  { key: "mins", label: "Minutes", short: "MIN", value: (e) => e.minutes, format: (v) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v)) },
+  { key: "ppm", label: "Pts per match", short: "PPM", value: (e) => parseFloat(e.points_per_game) || 0, format: (v) => v.toFixed(1) },
+  {
+    key: "in",
+    label: "Transfers in (GW)",
+    short: "IN",
+    value: (e) => e.transfers_in_event,
+    format: (v) => (v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}m` : v >= 1000 ? `${Math.round(v / 1000)}k` : String(v)),
+  },
+];
+
+type SortMode = "pts" | "form" | "cost-desc" | "cost-asc" | StatKey;
 
 const money = (value: number) => `£${(value / 10).toFixed(1)}m`;
 const FDR_OF = { easy: 2, average: 3, hard: 4 } as const;
@@ -56,8 +98,8 @@ function NextMatches({ next }: { next: PlayerFixture[] }) {
   );
 }
 
-// A section of the segmented sort control.
-function SortTab({
+// One sort option: a chip in the row of sorts.
+function SortChip({
   label,
   active,
   onPress,
@@ -75,17 +117,16 @@ function SortTab({
       accessibilityState={{ selected: active }}
       accessibilityLabel={accessibilityLabel}
       style={({ pressed }) => ({
-        flex: 1,
-        height: 32,
-        borderRadius: 9,
-        alignItems: "center",
+        height: 30,
+        paddingHorizontal: 12,
+        borderRadius: 15,
         justifyContent: "center",
-        backgroundColor: active ? THEME.surfaceRaised : pressed ? "rgba(255, 255, 255, 0.04)" : "transparent",
-        borderWidth: active ? 1 : 0,
-        borderColor: "rgba(255, 255, 255, 0.1)",
+        borderWidth: 1,
+        borderColor: active ? THEME.accentLine : "rgba(255, 255, 255, 0.1)",
+        backgroundColor: active ? THEME.accentSoft : pressed ? "rgba(255, 255, 255, 0.06)" : "transparent",
       })}
     >
-      <Text style={{ color: active ? INK : MUTED, fontSize: 12.5, fontWeight: active ? "700" : "500" }}>{label}</Text>
+      <Text style={{ color: active ? ACCENT : SOFT, fontSize: 12.5, fontWeight: active ? "700" : "500" }}>{label}</Text>
     </Pressable>
   );
 }
@@ -174,13 +215,19 @@ export function PlayerPicker({
         (!affordableOnly ||
           (c.cost <= maxCost && !fullClubs.includes(c.teamId) && !squadIds.includes(c.id))),
     );
+    const stat = STAT_SORTS.find((option) => option.key === sort);
+    if (stat) {
+      const of = (id: number) => (elements[id] ? stat.value(elements[id]) : -1);
+      // Ties: the better season total first.
+      return filtered.sort((a, b) => of(b.id) - of(a.id) || b.pts - a.pts);
+    }
     return filtered.sort((a, b) => {
       if (sort === "pts") return b.pts - a.pts;
       if (sort === "form") return (parseFloat(b.form) || 0) - (parseFloat(a.form) || 0);
       if (sort === "cost-desc") return b.cost - a.cost;
       return a.cost - b.cost;
     });
-  }, [candidates, q, sort, affordableOnly, maxCost, fullClubs, squadIds]);
+  }, [candidates, q, sort, affordableOnly, maxCost, fullClubs, squadIds, elements]);
 
   // Start each visit with a clean search; the sort and filter are kept.
   const close = () => {
@@ -230,6 +277,15 @@ export function PlayerPicker({
           : null;
 
   const priceSorted = sort === "cost-desc" || sort === "cost-asc";
+  // A stat sort: its column replaces form in the table.
+  const statSort = STAT_SORTS.find((option) => option.key === sort) ?? null;
+  const hasStats = Object.keys(elements).length > 0;
+  const statText = (id: number) => {
+    const record = elements[id];
+    if (!statSort || !record) return "—";
+    const value = statSort.value(record);
+    return statSort.format ? statSort.format(value) : String(value);
+  };
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={close}>
@@ -351,26 +407,38 @@ export function PlayerPicker({
             )}
           </View>
 
-          {/* Sort */}
-          <View
-            style={{
-              flexDirection: "row",
-              gap: 4,
-              padding: 3,
-              marginTop: 10,
-              borderRadius: 12,
-              backgroundColor: "rgba(255, 255, 255, 0.04)",
-            }}
+          {/* Sort: one row of chips that scrolls sideways. Points, form and
+              price first, then the season stats. */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            style={{ marginTop: 10, marginHorizontal: -16, flexGrow: 0 }}
+            contentContainerStyle={{ paddingHorizontal: 16, gap: 6 }}
           >
-            <SortTab label="Points" active={sort === "pts"} onPress={() => setSort("pts")} accessibilityLabel="Sort by total points" />
-            <SortTab label="Form" active={sort === "form"} onPress={() => setSort("form")} accessibilityLabel="Sort by form" />
-            <SortTab
+            <SortChip label="Points" active={sort === "pts"} onPress={() => setSort("pts")} accessibilityLabel="Sort by total points" />
+            <SortChip label="Form" active={sort === "form"} onPress={() => setSort("form")} accessibilityLabel="Sort by form" />
+            <SortChip
               label={sort === "cost-asc" ? "Price ↑" : "Price ↓"}
               active={priceSorted}
               onPress={() => setSort(sort === "cost-desc" ? "cost-asc" : "cost-desc")}
               accessibilityLabel={sort === "cost-desc" ? "Sorted by price, highest first. Tap to reverse" : "Sort by price"}
             />
-          </View>
+            {hasStats &&
+              STAT_SORTS.map((option) => {
+                const on = sort === option.key;
+                return (
+                  <SortChip
+                    key={option.key}
+                    label={option.label}
+                    active={on}
+                    // Tapping the chosen one again goes back to points.
+                    onPress={() => setSort(on ? "pts" : option.key)}
+                    accessibilityLabel={`Sort by ${option.label}`}
+                  />
+                );
+              })}
+          </ScrollView>
 
           {/* Count and the affordability filter */}
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12 }}>
@@ -414,7 +482,7 @@ export function PlayerPicker({
             }}
           >
             <ColumnHead label="PLAYER" active={false} align="left" />
-            <ColumnHead label="FORM" width={COL_FORM} active={sort === "form"} />
+            <ColumnHead label={statSort ? statSort.short : "FORM"} width={COL_FORM} active={sort === "form" || !!statSort} />
             <ColumnHead label="PTS" width={COL_PTS} active={sort === "pts"} />
             <ColumnHead label="PRICE" width={COL_PRICE} active={priceSorted} align="right" />
           </View>
@@ -541,13 +609,16 @@ export function PlayerPicker({
                   style={{
                     width: COL_FORM,
                     textAlign: "center",
-                    color: sort === "form" ? INK : SOFT,
+                    color: sort === "form" || statSort ? INK : SOFT,
                     fontSize: 13.5,
-                    fontWeight: sort === "form" ? "700" : "500",
+                    fontWeight: sort === "form" || statSort ? "700" : "500",
                     fontVariant: ["tabular-nums"],
                   }}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
                 >
-                  {item.form}
+                  {statSort ? statText(item.id) : item.form}
                 </Text>
                 <Text
                   style={{

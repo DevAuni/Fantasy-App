@@ -299,9 +299,11 @@ export function LeagueHub({
     if (dragging || Date.now() - dragEndedAt.current < 400) return;
     openLeague(league);
   };
-  const shownLeagues = applyLeagueOrder(leagues, order).filter((league) => leagueCategory(league) === shownCategory);
-  const move = (from: number, to: number) => {
-    const next = moveLeague(leagues, order, shownLeagues, from, to);
+  const ordered = applyLeagueOrder(leagues, order);
+  const leaguesIn = (kind: LeagueCategory) => ordered.filter((league) => leagueCategory(league) === kind);
+  const shownLeagues = leaguesIn(shownCategory);
+  const moveIn = (kind: LeagueCategory) => (from: number, to: number) => {
+    const next = moveLeague(leagues, order, leaguesIn(kind), from, to);
     setOrder(next);
     saveLeagueOrder(next);
   };
@@ -349,7 +351,9 @@ export function LeagueHub({
                   return (
                     <Pressable
                       key={section.category}
-                      onPress={() => setCategory(section.category)}
+                      // On touch, not on release: the list switches at once,
+                      // and a finger that slides a little can't cancel it.
+                      onPressIn={() => setCategory(section.category)}
                       accessibilityRole="tab"
                       accessibilityState={{ selected: active }}
                       accessibilityLabel={`${section.title}, ${count} ${count === 1 ? "league" : "leagues"}`}
@@ -599,31 +603,40 @@ export function LeagueHub({
               </Text>
             ) : (
               <>
-                {shownLeagues.length === 0 ? (
+                {shownLeagues.length === 0 && (
                   <Text style={{ color: UI.muted, marginTop: 14, fontSize: 13, textAlign: "center" }}>
                     {`You aren't in any ${activeSection.title.toLowerCase()} leagues yet.`}
                   </Text>
-                ) : (
-                  <FadeIn key={shownCategory} offsetX={0} offsetY={6}>
-                    <Group>
-                      <DraggableList
-                        items={shownLeagues}
-                        keyOf={orderKey}
-                        onMove={move}
-                        onDragChange={onDragChange}
-                        liftedBackground={THEME.surfaceRaised}
-                        renderItem={(league, index) => (
-                          <LeagueCard
-                            league={league}
-                            first={index === 0}
-                            loading={openingLeague?.id === league.id && openingLeague.kind === league.kind}
-                            onPress={tapLeague}
-                          />
-                        )}
-                      />
-                    </Group>
-                  </FadeIn>
                 )}
+                {/* Every type's list stays built, and the tabs only show one
+                    or another: switching is instant, instead of rebuilding
+                    the list (and each row's drag gesture) on every tap,
+                    which on slower phones left the tap looking ignored. */}
+                {LEAGUE_SECTIONS.map(({ category: kind }) => {
+                  const list = leaguesIn(kind);
+                  if (list.length === 0) return null;
+                  return (
+                    <View key={kind} style={{ display: kind === shownCategory ? "flex" : "none" }}>
+                      <Group>
+                        <DraggableList
+                          items={list}
+                          keyOf={orderKey}
+                          onMove={moveIn(kind)}
+                          onDragChange={onDragChange}
+                          liftedBackground={THEME.surfaceRaised}
+                          renderItem={(league, index) => (
+                            <LeagueCard
+                              league={league}
+                              first={index === 0}
+                              loading={openingLeague?.id === league.id && openingLeague.kind === league.kind}
+                              onPress={tapLeague}
+                            />
+                          )}
+                        />
+                      </Group>
+                    </View>
+                  );
+                })}
               </>
             )}
             {/* General: the FPL Cup, the game-wide knockout, under the leagues. */}

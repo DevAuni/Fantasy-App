@@ -403,6 +403,15 @@ const NAME_STYLE = HAS_NAME_FONT
 // Roboto Condensed ExtraBold letters against regular Roboto's: about 0.9 on
 // average, but capitals and wide letters run wider, so allow for that.
 const CONDENSED = HAS_NAME_FONT ? 0.97 : 1.08;
+// The card footer's opponent ("WHU (H)") and price are set in the phone's own
+// bold font, wider than the condensed name face nameEms measures.
+// (A typical line is sized to fit; a wider one, "MUN (A)", shrinks itself a
+// little rather than being cut, so the usual size stays large.)
+const BAND_TEXT_WIDTH = 1.05 / CONDENSED;
+// A card's own text is also checked with this safer margin, so a wide one
+// ("MUN (A)", "WOL (H)") is set smaller up front instead of relying on the
+// phone's fit-to-size, which on Android doesn't always catch it.
+const BAND_TEXT_SAFE = 1.17 / CONDENSED;
 // The name plate's side inset, as a share of the card's width.
 // Inside the card's border, in line with the band below it (POINTS_BAND_SIDE),
 // so name and band read as part of the card rather than laid over it.
@@ -1729,11 +1738,25 @@ function CapsuleInfo({
       const bandWidth = width * (1 - 2 * POINTS_BAND_SIDE);
       // Sized from a typical line, not this card's own, so every card's
       // opponent (or price) is the same size, with two marks beside it.
+      // Sized from a typical line, the same for every card; a wider one
+      // shrinks itself slightly to fit (adjustsFontSizeToFit below), so the
+      // venue in brackets is never cut to "…".
       const sample = showPrice ? "£10.0m" : "WHU (H)";
-      const textRoom = bandWidth - (emphasis ? 0 : 2) * (segment + 2) - 4;
+      const widest = nameEms(sample);
+      // Less the segment's padding (2 + 2), its border (1 + 1, always kept
+      // so selecting a card doesn't narrow it and shrink the text) and the
+      // letter spacing.
+      // (Padding 1 + 1 and border 1 + 1; no letter spacing.)
+      const textRoom = bandWidth - (emphasis ? 0 : following.length) * (segment + 2) - 4;
       const textSize = Math.max(
-        7,
-        Math.floor(Math.min(pointsBandRoom(inCardHeight ?? 0) * 0.66, textRoom / (nameEms(sample) * 1.02)) * 2) / 2,
+        6.5,
+        Math.floor(
+          Math.min(
+            pointsBandRoom(inCardHeight ?? 0) * 0.66,
+            textRoom / (widest * BAND_TEXT_WIDTH),
+            textRoom / (Math.max(nameEms(text), 1) * BAND_TEXT_SAFE),
+          ) * 2,
+        ) / 2,
       );
       return (
         <View
@@ -1747,21 +1770,34 @@ function CapsuleInfo({
               borderRadius: 4,
               alignItems: "center",
               justifyContent: "center",
-              paddingHorizontal: 2,
+              paddingHorizontal: 1,
               backgroundColor: main.fill,
-              borderWidth: highlight || (emphasis && !coloured) ? 1 : 0,
-              borderColor: highlight ? highlightColor : POINTS_PAGE_BAND.edge,
+              // Always 1 wide (clear when not needed), so the text's room is
+              // the same whether or not the card is selected.
+              borderWidth: 1,
+              borderColor: highlight
+                ? highlightColor
+                : emphasis && !coloured
+                  ? POINTS_PAGE_BAND.edge
+                  : "transparent",
             }}
           >
             <Text
               numberOfLines={1}
+              // Never "…": should the text still not fit (a phone's font
+              // wider than allowed for), it shrinks a little instead.
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+              ellipsizeMode="clip"
               allowFontScaling={false}
               style={{
                 color: main.ink,
                 fontSize: textSize,
-                lineHeight: bandHeight,
+                // The room inside the border (1 + 1): a line taller than that
+                // made Android's fit-to-size shrink the text to fit the height.
+                lineHeight: bandHeight - 2,
                 fontWeight: "800",
-                letterSpacing: 0.2,
+                letterSpacing: 0,
                 includeFontPadding: false,
                 textAlignVertical: "center",
               }}
@@ -2830,14 +2866,15 @@ export function Pitch({
               height: BENCH_LABEL_HEIGHT,
               lineHeight: BENCH_LABEL_HEIGHT,
               textAlign: "center",
-              color: "rgba(255, 255, 255, 0.62)",
+              // Bench Boost: the four count, so they aren't substitutes.
+              color: benchBoost ? THEME.accent : "rgba(255, 255, 255, 0.62)",
               fontSize: 9,
               fontWeight: "700",
               letterSpacing: 1.6,
               includeFontPadding: false,
             }}
           >
-            SUBSTITUTES
+            {benchBoost ? "BENCH BOOST" : "SUBSTITUTES"}
           </Text>
           <Animated.View style={{ opacity: reveal }}>
             <PitchRow rows={bench} {...rowProps} benched />

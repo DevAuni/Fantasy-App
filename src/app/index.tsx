@@ -14,6 +14,7 @@ import {
   Text,
   View,
 } from "react-native";
+import type { HostInstance } from "react-native";
 import { useAnimatedValue } from "../useAnimatedValue";
 import { Image } from "expo-image";
 import type { SymbolViewProps } from "expo-symbols";
@@ -94,6 +95,7 @@ import { estimatePoints, teamXgcFromElements, withCleanSheetData } from "../game
 import { saveEstimateSnapshot } from "../estimateSnapshots";
 import { PlayerPicker } from "../PlayerPicker";
 import { TransferSuggestions } from "../TransferSuggestions";
+import { UpcomingGameweekMenu } from "../UpcomingGameweekMenu";
 import { adviseTransfers, rowFromPlayer } from "../transferAdvice";
 import type { TransferSuggestion } from "../transferAdvice";
 import { SeasonInsights } from "../SeasonInsights";
@@ -419,6 +421,12 @@ export default function Index() {
   }, [rankEntry, rankNow]);
   // The squad picture being made (camera button on Home and Transfers).
   const [snapshotOpen, setSnapshotOpen] = useState(false);
+  // Home: a later gameweek picked from the GW pill, whose opponents and
+  // difficulty the cards show (null: the next deadline's). The lineup being
+  // edited is always the next deadline's.
+  const [viewGw, setViewGw] = useState<number | null>(null);
+  const [gwMenu, setGwMenu] = useState<{ x: number; y: number } | null>(null);
+  const gwPillRef = useRef<HostInstance>(null);
   // Transfers keeps its own choice (none by default: position and club only).
   const [transferCardStats, setTransferCardStats] = useState<CardStatKey[]>([]);
   const [cardStatsLoaded, setCardStatsLoaded] = useState(false);
@@ -1479,9 +1487,14 @@ export default function Index() {
   // Teams opened from another team's page (the gameweek's highest score):
   // Back returns to the one before.
   const memberTrail = useRef<{ member: NonNullable<typeof activeMember>; event: number }[]>([]);
+  // Names of teams fetched ahead (the gameweek's highest score), so the page
+  // opens with them instead of a placeholder that changes a moment later.
+  const knownNames = useRef(new Map<number, { teamName: string; managerName: string }>());
   const openTopEntry = (entry: number, event: number) => {
     if (activeMember) memberTrail.current.push({ member: activeMember, event: activeMemberEvent });
-    viewMemberSquad(entry, event, `Highest score · GW ${event}`, "");
+    const known = knownNames.current.get(entry);
+    viewMemberSquad(entry, event, known?.teamName ?? `Highest score · GW ${event}`, known?.managerName ?? "");
+    if (known) return;
     // Fill in the team and manager names once FPL sends them (if this team
     // is still the one on screen).
     loadEntryName(entry).then((names) => {
@@ -1506,6 +1519,31 @@ export default function Index() {
   useEffect(() => {
     if (!activeMember) memberTrail.current = [];
   }, [activeMember]);
+  // While a points page is open, fetch the gameweek's highest-scoring team
+  // (squad and names) in the background, so tapping the highest score opens
+  // it at once rather than after a blank page and a spinner.
+  const topEntryForShown = squad?.gameweeks.find((gw) => gw.id === activeMemberEvent)?.highestEntry ?? null;
+  const memberOpen = !!activeMember;
+  useEffect(() => {
+    if (!memberOpen || !topEntryForShown) return;
+    const entry = topEntryForShown;
+    const event = activeMemberEvent;
+    if (!gameweekCache.current.has(`${entry}-${event}`)) {
+      loadManagerGameweekDirect(entry, event).then(
+        (data) => {
+          if (data?.entry === entry && data.event === event && !gameweekCache.current.has(`${entry}-${event}`)) {
+            gameweekCache.current.set(`${entry}-${event}`, data as MemberSquad);
+          }
+        },
+        () => {},
+      );
+    }
+    if (!knownNames.current.has(entry)) {
+      loadEntryName(entry).then((names) => {
+        if (names) knownNames.current.set(entry, names);
+      });
+    }
+  }, [memberOpen, topEntryForShown, activeMemberEvent]);
 
   const openOwnHistory = (event?: number) => {
     if (!squad) return;
@@ -2350,6 +2388,47 @@ export default function Index() {
     if (!squad) return null;
     return (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8, marginHorizontal: 2 }}>
+                  {mode === "lineup" ? (
+                    // Home: a dropdown of the gameweeks to come; the cards
+                    // show the picked one's opponents and difficulty.
+                    <Pressable
+                      ref={gwPillRef}
+                      onPress={() => {
+                        setSelectedPos(null);
+                        setShowChipMenu(false);
+                        gwPillRef.current?.measureInWindow((x, y, _width, height) =>
+                          setGwMenu({ x, y: y + height }),
+                        );
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Fixtures shown for gameweek ${lineupGw}. Choose a gameweek`}
+                      hitSlop={4}
+                      style={({ pressed }) => ({
+                        height: 30,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 3,
+                        borderRadius: 9,
+                        paddingLeft: 10,
+                        paddingRight: 6,
+                        borderWidth: 1,
+                        // A later gameweek picked: marked, so it's clear the
+                        // cards aren't showing the next deadline's fixtures.
+                        borderColor: lineupGw !== squad.gw ? THEME.accentLine : THEME.line,
+                        backgroundColor: pressed ? THEME.surfaceRaised : THEME.surface,
+                      })}
+                    >
+                      <Text style={{ color: lineupGw !== squad.gw ? THEME.accent : THEME.ink, fontSize: 12, fontWeight: "800" }}>
+                        GW {lineupGw}
+                        {squad.chip && lineupGw === squad.gw ? ` · ${squad.chip}` : ""}
+                      </Text>
+                      <AppSymbol
+                        name={{ ios: "chevron.down", android: "expand_more", web: "expand_more" }}
+                        color={THEME.soft}
+                        size={14}
+                      />
+                    </Pressable>
+                  ) : (
                   <View
                     accessible
                     accessibilityLabel={`Picking team for gameweek ${squad.gw}${squad.chip ? `, ${squad.chip} played` : ""}`}
@@ -2363,11 +2442,12 @@ export default function Index() {
                       backgroundColor: THEME.surface,
                     }}
                   >
-                    <Text style={{ color: "#fff", fontSize: 12, fontWeight: "800" }}>
+                    <Text style={{ color: THEME.ink, fontSize: 12, fontWeight: "800" }}>
                       GW {squad.gw}
                       {squad.chip ? ` · ${squad.chip}` : ""}
                     </Text>
                   </View>
+                  )}
                   <View style={{ flex: 1 }} />
                   <Pressable
                     onPress={() => setShowCardInfo(true)}
@@ -2390,7 +2470,7 @@ export default function Index() {
                   >
                     <Text numberOfLines={1} style={{ flexShrink: 1, color: THEME.soft, fontSize: 12, fontWeight: "600" }}>
                       View:{" "}
-                      <Text style={{ color: "#fff", fontWeight: "700" }}>
+                      <Text style={{ color: THEME.ink, fontWeight: "700" }}>
                         {shownCardStats.length
                           ? shownCardStats
                               .map((key) => CARD_STAT_OPTIONS.find((option) => option.key === key)?.short ?? key)
@@ -3042,6 +3122,12 @@ export default function Index() {
 
   // The home pitch always shows the team for the upcoming gameweek.
   const currentSelectedGw = squad?.gw ?? 1;
+  // The gameweek whose fixtures Home's cards show: a later one picked from
+  // the GW pill, while it is still to come.
+  const lineupGw = viewGw != null && viewGw > currentSelectedGw ? viewGw : currentSelectedGw;
+  const upcomingGameweeks = (squad?.gameweeks ?? [])
+    .filter((gw) => gw.id >= currentSelectedGw)
+    .sort((a, b) => a.id - b.id);
 
   return (
     <View style={{ flex: 1, backgroundColor: THEME.bg }}>
@@ -3374,7 +3460,7 @@ export default function Index() {
                         numberOfLines={1}
                         style={{
                           flexShrink: 1,
-                          color: "#fff",
+                          color: THEME.ink,
                           fontSize: 12,
                           fontWeight: "500",
                         }}
@@ -3400,7 +3486,7 @@ export default function Index() {
                           backgroundColor: THEME.surface,
                         }}
                       >
-                        <Text numberOfLines={1} style={{ color: "#fff", fontSize: 13.5, fontWeight: "700" }}>
+                        <Text numberOfLines={1} style={{ color: THEME.ink, fontSize: 13.5, fontWeight: "700" }}>
                           {squad.teamName || "Your team"}
                         </Text>
                       </View>
@@ -3446,43 +3532,6 @@ export default function Index() {
               )}
               {/* Home: the gameweek and the pitch tools, off the pitch. */}
               {!showLeagues && mode === "lineup" && renderPitchToolbar()}
-              {/* Row 2: Team Name with Green Accent Bar (left) and Points Button (right) */}
-              {!showLeagues && mode !== "transfers" && mode !== "more" && mode !== "lineup" && mode !== "matches" && (
-                <View
-                  style={{
-                    marginHorizontal: 2,
-                    marginTop: 2,
-                    marginBottom: 0,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    minHeight: 30,
-                  }}
-                >
-                  <View style={{ flexDirection: "row", alignItems: "center", flex: 1, paddingRight: 8 }}>
-                    <View
-                      style={{
-                        width: 3,
-                        height: 14,
-                        backgroundColor: GREEN,
-                        borderRadius: 2,
-                        marginRight: 6,
-                      }}
-                    />
-                    <Text
-                      numberOfLines={1}
-                      style={{
-                        flex: 1,
-                        color: "#fff",
-                        fontSize: 12,
-                        fontWeight: "400",
-                      }}
-                    >
-                      {squad.teamName || "Your team"}
-                    </Text>
-                  </View>
-                </View>
-              )}
-
               </Animated.View>
             </View>
           </View>
@@ -3669,7 +3718,7 @@ export default function Index() {
               <View style={{ zIndex: 2, flex: 1, width: "100%" }}>
                   <Pitch
                     picks={shownPicks}
-                    selectedGw={currentSelectedGw}
+                    selectedGw={mode === "lineup" ? lineupGw : currentSelectedGw}
                     selectedPos={selectedPos}
                     showPrice={mode === "transfers"}
                     swapHint={mode !== "transfers" && !locked}
@@ -3886,7 +3935,7 @@ export default function Index() {
                                           adjustsFontSizeToFit
                                           minimumFontScale={0.8}
                                           style={{
-                                            color: "#ffffff",
+                                            color: THEME.ink,
                                             fontSize: 11,
                                             fontWeight: "800",
                                           }}
@@ -4288,6 +4337,19 @@ export default function Index() {
       <AnimatedScreen visible={showTerms} zIndex={30}>
         {showTerms && <TermsAndConditions onBack={() => setShowTerms(false)} />}
       </AnimatedScreen>
+      {stage === "squad" && squad && (
+        <UpcomingGameweekMenu
+          visible={gwMenu != null}
+          anchor={gwMenu}
+          gameweeks={upcomingGameweeks}
+          selected={lineupGw}
+          onSelect={(gameweek) => {
+            setViewGw(gameweek === currentSelectedGw ? null : gameweek);
+            setGwMenu(null);
+          }}
+          onClose={() => setGwMenu(null)}
+        />
+      )}
       {stage === "squad" && snapshotOpen && squad && (
         <SquadSnapshot
           picks={shownPicks}

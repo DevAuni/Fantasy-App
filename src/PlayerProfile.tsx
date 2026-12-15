@@ -152,7 +152,7 @@ function StatGrid({ stats }: { stats: Stat[] }) {
             numberOfLines={1}
             adjustsFontSizeToFit
             minimumFontScale={0.75}
-            style={{ color: stat.color ?? "#ffffff", fontSize: 15, fontWeight: "900", marginTop: 2 }}
+            style={{ color: stat.color ?? THEME.ink, fontSize: 15, fontWeight: "900", marginTop: 2 }}
           >
             {stat.value}
           </Text>
@@ -365,7 +365,7 @@ export function PlayerProfile({
             }}
           >
             {setPieces.map((line) => (
-              <Text key={line} style={{ color: "#ffffff", fontSize: 12, fontWeight: "700" }}>
+              <Text key={line} style={{ color: THEME.ink, fontSize: 12, fontWeight: "700" }}>
                 {line}
               </Text>
             ))}
@@ -471,7 +471,7 @@ function TableRow({
           style={{
             width: `${widths[index] * 100}%`,
             textAlign: index < leftColumns ? "left" : "center",
-            color: header ? MUTED : index === last ? GREEN : "#ffffff",
+            color: header ? MUTED : index === last ? GREEN : THEME.ink,
             fontSize: header ? 9 : 11.5,
             fontWeight: header || index === last ? "900" : "700",
           }}

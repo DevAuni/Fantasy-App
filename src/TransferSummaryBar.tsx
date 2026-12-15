@@ -59,7 +59,7 @@ function Cell({
   label,
   value,
   unit,
-  color = "#ffffff",
+  color = THEME.ink,
   accessibilityLabel,
 }: {
   label: string;
@@ -152,7 +152,7 @@ export function TransferSummaryBar({
           adjustsFontSizeToFit
           minimumFontScale={0.8}
           maxFontSizeMultiplier={1.1}
-          style={{ flex: 1, color: "#ffffff", fontSize: 10, fontWeight: "800" }}
+          style={{ flex: 1, color: THEME.ink, fontSize: 10, fontWeight: "800" }}
         >
           GW {gameweek}
           <Text style={{ color: MUTED, fontWeight: "700" }}>
@@ -175,7 +175,7 @@ export function TransferSummaryBar({
           label="TRANSFERS"
           value={unlimited ? "Unlimited" : String(freeLeft)}
           unit={unlimited ? undefined : "free"}
-          color={!unlimited && freeLeft === 0 ? GOLD : "#ffffff"}
+          color={!unlimited && freeLeft === 0 ? GOLD : THEME.ink}
           accessibilityLabel={
             unlimited
               ? `Unlimited transfers${chipLabel ? `, ${chipLabel}` : ""}`
@@ -186,7 +186,7 @@ export function TransferSummaryBar({
         <Cell
           label="BANK"
           value={money(bank)}
-          color={bank < 0 ? RED : "#ffffff"}
+          color={bank < 0 ? RED : THEME.ink}
           accessibilityLabel={`In the bank: ${money(bank)}`}
         />
         <Divider />

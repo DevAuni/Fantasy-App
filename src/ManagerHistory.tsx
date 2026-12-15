@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Animated, Easing, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Gameweek, MemberSquad, PlayerFixture, Row } from "./fpl";
 import { AppSymbol } from "./AppSymbol";
@@ -16,6 +16,7 @@ import { loadEstimateSnapshot } from "./estimateSnapshots";
 import { rebuildEstimates } from "./estimateRebuild";
 import { follow, unfollow, useFollowing } from "./following";
 import { FollowButton } from "./FollowingPage";
+import { useAnimatedValue } from "./useAnimatedValue";
 
 type Props = {
   title: string;
@@ -144,6 +145,22 @@ export function ManagerHistory({
   // The player whose match is open (tapped on the pitch).
   const [openPlayer, setOpenPlayer] = useState<PlayerMatchTarget | null>(null);
   const ownData = data?.entry === entry ? data : null;
+  // Another team opened on this page (the gameweek's highest score, or Back
+  // to the one before): its pitch slides in gently instead of swapping at
+  // once. The native driver keeps it smooth while the new squad draws.
+  const enter = useAnimatedValue(1);
+  const shownEntry = useRef(entry);
+  useEffect(() => {
+    if (shownEntry.current === entry) return;
+    shownEntry.current = entry;
+    enter.setValue(0);
+    Animated.timing(enter, {
+      toValue: 1,
+      duration: 260,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [entry, enter]);
   const [estimates, setEstimates] = useState<{ key: string; est: Record<number, number> | null } | null>(null);
   // While another gameweek loads, keep the previous one on screen (dimmed)
   // instead of blanking the pitch and popping the new one in.
@@ -466,6 +483,13 @@ export function ManagerHistory({
 
       {/* Main Pitch View with Top-Right Points Overlay or Empty State. It
           fits the screen and doesn't scroll, but a pull down reloads it. */}
+      <Animated.View
+        style={{
+          flex: 1,
+          opacity: enter,
+          transform: [{ translateX: enter.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }) }],
+        }}
+      >
       <ScrollView
         style={{ flex: 1 }}
         scrollEnabled={!!onRefresh}
@@ -501,6 +525,9 @@ export function ManagerHistory({
             selectedGw={shownEvent}
             selectedPos={null}
             layoutId="points"
+            // Bench Boost played: the bench counts (not dimmed, no
+            // "Substitutes" label).
+            benchBoost={currentData?.chip === "bboost"}
             onPress={
               currentData
                 ? (row) =>
@@ -650,6 +677,7 @@ export function ManagerHistory({
           </View>
         ) : null}
       </ScrollView>
+      </Animated.View>
 
       {snapshotOpen && currentData && (
         <SquadSnapshot
@@ -695,7 +723,8 @@ function GameweekStats({
     fontSize: 6.5,
     lineHeight: 8,
     fontWeight: "600" as const,
-    letterSpacing: 1.2,
+    // Tight enough to keep the card narrow; the words are unchanged.
+    letterSpacing: 0.5,
     includeFontPadding: false,
   };
   const value = {
@@ -712,7 +741,7 @@ function GameweekStats({
     flexGrow: 1,
     alignItems: "center" as const,
     justifyContent: "center" as const,
-    paddingHorizontal: 9,
+    paddingHorizontal: 6,
     paddingVertical: 6,
   };
   return (
@@ -752,10 +781,10 @@ function GameweekStats({
         })}
       >
         <Text maxFontSizeMultiplier={1.2} style={label}>HIGHEST</Text>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginTop: 2 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 1, marginTop: 2 }}>
           <Text maxFontSizeMultiplier={1.2} style={[value, { color: canOpen ? THEME.accent : THEME.ink }]}>{top}</Text>
           {canOpen && (
-            <AppSymbol name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} color={THEME.accent} size={13} />
+            <AppSymbol name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} color={THEME.accent} size={11} />
           )}
         </View>
       </Pressable>

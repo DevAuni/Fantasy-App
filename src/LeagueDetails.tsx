@@ -8,6 +8,7 @@ import { loadLiveScores } from "./liveLeague";
 import { loadCupLeague, loadCupMatches } from "./leagueDirect";
 import type { LiveScore } from "./liveLeague";
 import { LiveDot } from "./LiveDot";
+import { loadGameweekPoints } from "./fplPublic";
 import { THEME } from "./theme";
 
 // Live head-to-head scores for these matches while their gameweek is in play,
@@ -313,9 +314,37 @@ export function LeagueDetails({
   const ownRow = rows.find((row) => row.entry === userEntryId) ?? userStanding;
   const ownLive = ownRow ? live(ownRow) : null;
   const countsFromGw1 = (league.start_event ?? 1) <= 1;
+  // A league that starts later in the season (Second Chance, a league made
+  // mid-season) and whose table is too big to hold the user's row: add up
+  // the user's own points (after hits) from the league's first gameweek,
+  // from their public history. Without this the Total showed "—".
+  const startEvent = league.start_event ?? 1;
+  const needsOwnSum = !ownRow && !isH2h && !countsFromGw1 && !!userEntryId;
+  const [ownSum, setOwnSum] = useState<{ key: string; total: number | null } | null>(null);
+  const sumKey = `${userEntryId}:${startEvent}:${latestGameweek}`;
+  useEffect(() => {
+    if (!needsOwnSum || !userEntryId) return;
+    let active = true;
+    loadGameweekPoints(userEntryId).then((history) => {
+      if (!active) return;
+      const counted = history.filter((gw) => gw.event >= startEvent && gw.event <= latestGameweek);
+      setOwnSum({
+        key: sumKey,
+        total: counted.length ? counted.reduce((sum, gw) => sum + gw.points, 0) : null,
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [needsOwnSum, userEntryId, startEvent, latestGameweek, sumKey, refreshSignal]);
+  const ownSumTotal = needsOwnSum && ownSum?.key === sumKey ? ownSum.total : null;
   const ownRank = ownRow?.rank || league.entry_rank || null;
   const ownLastRank = ownRow ? ownRow.last_rank : league.entry_last_rank;
-  const ownTotal = ownLive ? ownLive.total : !isH2h && countsFromGw1 ? userTotalPoints : null;
+  const ownTotal = ownLive
+    ? ownLive.total
+    : !isH2h && countsFromGw1
+      ? userTotalPoints
+      : ownSumTotal;
   // A league that hasn't started scoring yet: this week's points don't count in it.
   const leagueStarted = (league.start_event ?? 1) <= latestGameweek;
   const ownEventPoints = ownLive

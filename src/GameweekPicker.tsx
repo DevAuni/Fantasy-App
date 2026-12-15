@@ -73,7 +73,7 @@ export function GameweekPicker({ visible, gameweeks, selected, onSelect, onClose
               borderBottomColor: "rgba(255, 255, 255, 0.08)",
             }}
           >
-            <Text style={{ color: "#fff", fontSize: 14, fontWeight: "900" }}>Select gameweek</Text>
+            <Text style={{ color: THEME.ink, fontSize: 14, fontWeight: "900" }}>Select gameweek</Text>
           </View>
           <FlatList
             data={items}
@@ -108,7 +108,7 @@ export function GameweekPicker({ visible, gameweeks, selected, onSelect, onClose
                 >
                   <Text
                     style={{
-                      color: isSelected ? DARK_GREEN : "#fff",
+                      color: isSelected ? DARK_GREEN : THEME.ink,
                       fontSize: 13,
                       fontWeight: isSelected ? "900" : "700",
                     }}

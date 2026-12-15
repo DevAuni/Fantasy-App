@@ -278,7 +278,7 @@ export function PlayerDetailsSheet({
               <View style={{ flex: 1, paddingRight: 12 }}>
                 <Text
                   numberOfLines={1}
-                  style={{ color: "#ffffff", fontSize: 20, fontWeight: "900" }}
+                  style={{ color: THEME.ink, fontSize: 20, fontWeight: "900" }}
                 >
                   {player.name}
                 </Text>
@@ -375,11 +375,11 @@ export function PlayerDetailsSheet({
             {/* Quick Stat Cards */}
             <View style={{ flexDirection: "row", gap: 8, marginTop: 14 }}>
               {[
-                { label: "FORM", value: player.form || "—", color: "#ffffff" },
+                { label: "FORM", value: player.form || "—", color: THEME.ink },
                 {
                   label: "OWNERSHIP",
                   value: player.ownership ? `${player.ownership}%` : "—",
-                  color: "#ffffff",
+                  color: THEME.ink,
                 },
                 {
                   label: "PRICE",

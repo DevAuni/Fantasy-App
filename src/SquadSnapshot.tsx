@@ -164,8 +164,10 @@ export function SquadSnapshot({
         setPhase("saved");
       } else {
         // iPhone: the system sheet, with Save Image, Files and the rest.
+        // (The sheet doesn't say which option was used; once it closes the
+        // picture has been handed over, so it reads as saved.)
         await Sharing.shareAsync(imageUri, { mimeType: "image/png", UTI: "public.png" });
-        setPhase("ready");
+        setPhase("saved");
       }
     } catch {
       // Picker closed without choosing, or the save failed: try again.
@@ -305,7 +307,7 @@ export function SquadSnapshot({
               onPress={phase === "saved" ? () => done.current() : save}
               disabled={phase === "saving"}
               accessibilityRole="button"
-              accessibilityLabel={phase === "saved" ? `Saved to ${savedTo}. Done` : "Save picture"}
+              accessibilityLabel={phase === "saved" ? `Saved${savedTo ? ` to ${savedTo}` : ""}. Done` : "Save picture"}
               style={({ pressed }) => ({
                 flex: 1,
                 maxWidth: 280,
@@ -315,9 +317,9 @@ export function SquadSnapshot({
                 alignItems: "center",
                 justifyContent: "center",
                 gap: 8,
-                backgroundColor: phase === "saved" ? THEME.surface : THEME.accent,
-                borderWidth: phase === "saved" ? 1 : 0,
-                borderColor: THEME.accentLine,
+                // Saved: a light button, plainly different from the green
+                // Save, so it's clear the picture has been kept.
+                backgroundColor: phase === "saved" ? THEME.ink : THEME.accent,
                 opacity: pressed ? 0.85 : phase === "saving" ? 0.75 : 1,
               })}
             >
@@ -330,7 +332,7 @@ export function SquadSnapshot({
                       ? { ios: "checkmark", android: "check", web: "check" }
                       : { ios: "square.and.arrow.down", android: "download", web: "download" }
                   }
-                  color={phase === "saved" ? THEME.accent : THEME.onAccent}
+                  color={phase === "saved" ? THEME.bg : THEME.onAccent}
                   size={18}
                 />
               )}
@@ -338,12 +340,12 @@ export function SquadSnapshot({
                 numberOfLines={1}
                 style={{
                   flexShrink: 1,
-                  color: phase === "saved" ? THEME.accent : THEME.onAccent,
+                  color: phase === "saved" ? THEME.bg : THEME.onAccent,
                   fontSize: 15,
                   fontWeight: "700",
                 }}
               >
-                {phase === "saved" ? `Saved${savedTo ? ` to ${savedTo}` : ""}` : phase === "saving" ? "Saving…" : "Save"}
+                {phase === "saved" ? "Saved" : phase === "saving" ? "Saving…" : "Save"}
               </Text>
             </Pressable>
           </>

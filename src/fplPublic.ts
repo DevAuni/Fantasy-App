@@ -82,6 +82,24 @@ export function loadOverallRanks(entry: number): Promise<RankPoint[]> {
     .catch(() => []);
 }
 
+// A team's points in each gameweek, after any transfer hit (as leagues
+// count them). Same cached history file as above.
+export type GameweekPoints = { event: number; points: number };
+export function loadGameweekPoints(entry: number): Promise<GameweekPoints[]> {
+  return fplJson(`entry/${entry}/history/`, FRESH.bootstrap)
+    .then((data) =>
+      Array.isArray(data?.current)
+        ? data.current
+            .filter((row: { points?: number | null }) => typeof row.points === "number")
+            .map((row: { event: number; points: number; event_transfers_cost?: number | null }) => ({
+              event: row.event,
+              points: row.points - (row.event_transfers_cost ?? 0),
+            }))
+        : [],
+    )
+    .catch(() => []);
+}
+
 // A team's name and its manager's name (public entry data), cached for the
 // session. Resolves to null if FPL can't be reached.
 export type EntryName = { teamName: string; managerName: string };

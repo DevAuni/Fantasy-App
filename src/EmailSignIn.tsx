@@ -198,7 +198,7 @@ function Field({
             setFocused(false);
             input.onBlur?.(event);
           }}
-          style={{ flex: 1, color: "#ffffff", fontSize: 14.5, fontWeight: "600", marginLeft: 10, paddingVertical: 0 }}
+          style={{ flex: 1, color: THEME.ink, fontSize: 14.5, fontWeight: "600", marginLeft: 10, paddingVertical: 0 }}
         />
         {right}
       </View>
@@ -680,7 +680,7 @@ export function EmailSignIn({
             <Pressable onPress={() => endAttempt("")} hitSlop={12} accessibilityRole="button">
               <Text style={{ color: GREEN, fontSize: 15, fontWeight: "800" }}>Cancel</Text>
             </Pressable>
-            <Text numberOfLines={1} style={{ flex: 1, color: "#ffffff", fontSize: 15, fontWeight: "800" }}>
+            <Text numberOfLines={1} style={{ flex: 1, color: THEME.ink, fontSize: 15, fontWeight: "800" }}>
               Finish signing in
             </Text>
           </View>

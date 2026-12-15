@@ -12,8 +12,10 @@ export const THEME = {
   surfaceRaised: "#1b2236",
   nav: "#06080e",
   line: "rgba(255, 255, 255, 0.07)",
-  // Text
-  ink: "#f3f4f8",
+  // Text. The main text is a soft off-white, not pure white: on the dark
+  // navy, pure white glares and every line shouts at once, which makes text
+  // harder to focus on. Still well above accessible contrast (about 13:1).
+  ink: "#dde1ea",
   soft: "#c3c8d6",
   muted: "#7d8398",
   // Accent
