@@ -13,14 +13,18 @@ export function setSquadPlaying(next: boolean) {
   listeners.forEach((listener) => listener());
 }
 
+// Module-level, so the store isn't unsubscribed and subscribed again on
+// every render of every LiveDot.
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+const snapshot = () => playing;
+
 export function useSquadPlaying() {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => playing,
-  );
+  return useSyncExternalStore(subscribe, snapshot);
 }
 
 // A match of one of these clubs has kicked off and not reached full time.

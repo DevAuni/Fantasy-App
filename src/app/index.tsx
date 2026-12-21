@@ -479,9 +479,15 @@ export default function Index() {
     return () => subscription.remove();
   }, [signedInEntry]);
 
+  // The latest settings, for toggles that finish after an await: built from
+  // the render's copy, a second quick toggle would undo the first.
+  const notifSettingsRef = useRef(notifSettings);
+  useEffect(() => {
+    notifSettingsRef.current = notifSettings;
+  }, [notifSettings]);
   const toggleNotification = async (key: keyof NotificationSettings) => {
-    const next = { ...notifSettings, [key]: !notifSettings[key] };
-    if (next[key]) {
+    const turningOn = !notifSettingsRef.current[key];
+    if (turningOn) {
       const permission = await requestPermission();
       setNotifPermission(permission);
       if (permission !== "granted") {
@@ -497,6 +503,8 @@ export default function Index() {
         return;
       }
     }
+    const next = { ...notifSettingsRef.current, [key]: turningOn };
+    notifSettingsRef.current = next;
     setNotifSettings(next);
     await saveSettings(next);
     await syncBackgroundTask();
@@ -1644,10 +1652,13 @@ export default function Index() {
     );
   };
   // Whenever fresh squad data arrives, reset all editable state (done while
-  // rendering, so the old edits are never drawn over the new squad).
-  const [resetFor, setResetFor] = useState(squad);
-  if (squad !== resetFor) {
-    setResetFor(squad);
+  // rendering, so the old edits are never drawn over the new squad). Keyed
+  // on the picks: a leagues refresh replaces the squad object with new
+  // leagues and totals but the same picks, and must not wipe planned
+  // transfers or a chip.
+  const [resetFor, setResetFor] = useState(squad?.picks);
+  if (squad?.picks !== resetFor) {
+    setResetFor(squad?.picks);
     if (squad) {
       setDraft(squad.picks);
       setSelectedPos(null);

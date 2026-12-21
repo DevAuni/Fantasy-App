@@ -200,7 +200,7 @@ export async function scheduleDeadlineReminders(
       : flagged.length === 1
         ? `${flagged[0]} is flagged in your starting eleven.`
         : `${flagged.length} of your starters are flagged: ${flagged.slice(0, 3).join(", ")}${
-            flagged.length > 3 ? "…" : ""
+            flagged.length > 3 ? ` and ${flagged.length - 3} more` : ""
           }.`;
 
   for (const event of upcoming) {
@@ -298,8 +298,17 @@ export function diffNews(
 
 // Reads FPL's player data and notifies about squad news since the last check.
 // Also refreshes the deadline reminders while it has the data. Safe to call
-// often: it only notifies about changes.
-export async function checkSquadNews(options: { notify?: boolean } = {}) {
+// often: it only notifies about changes. Checks run one after another: two
+// at once (app opening and the fresh squad arriving) would both compare with
+// the same old snapshot and send the same news twice.
+let newsQueue: Promise<void> = Promise.resolve();
+export function checkSquadNews(options: { notify?: boolean } = {}): Promise<void> {
+  const run = newsQueue.then(() => runSquadNewsCheck(options));
+  newsQueue = run.catch(() => {});
+  return run;
+}
+
+async function runSquadNewsCheck(options: { notify?: boolean }) {
   const settings = await loadSettings();
   const squad = await readSquad();
   const picks = squad?.picks ?? [];

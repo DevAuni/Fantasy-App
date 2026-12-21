@@ -15,7 +15,9 @@ const PAGES_PER_BAND = 4;
 
 type StandingsPage = { standings?: { results?: { event_total?: number }[] } };
 
-const cache = new Map<number, Promise<TopAverages | null>>();
+// Kept for FRESH.settled: the latest gameweek's scores keep moving while it
+// is in play, so an answer kept for the whole session would go stale.
+const cache = new Map<number, { at: number; promise: Promise<TopAverages | null> }>();
 
 // The average of one band of ranks [from, to) as shares of all players.
 async function bandAverage(totalPlayers: number, from: number, to: number) {
@@ -38,9 +40,10 @@ async function bandAverage(totalPlayers: number, from: number, to: number) {
 }
 
 // For the latest gameweek only (`event`, used to keep one answer per
-// gameweek for the session). Null if FPL couldn't be read.
+// gameweek for a few minutes). Null if FPL couldn't be read.
 export function loadTopAverages(event: number): Promise<TopAverages | null> {
-  let pending = cache.get(event);
+  const hit = cache.get(event);
+  let pending = hit && Date.now() - hit.at < FRESH.settled ? hit.promise : undefined;
   if (!pending) {
     pending = fplJson<{ total_players?: number }>("bootstrap-static/", FRESH.bootstrap)
       .then(async (basics) => {
@@ -61,10 +64,11 @@ export function loadTopAverages(event: number): Promise<TopAverages | null> {
       })
       .catch(() => null);
     // Only good answers are kept; a failure is tried again next time.
+    const entry = { at: Date.now(), promise: pending };
     pending.then((value) => {
-      if (!value) cache.delete(event);
+      if (!value && cache.get(event) === entry) cache.delete(event);
     });
-    cache.set(event, pending);
+    cache.set(event, entry);
   }
   return pending;
 }
