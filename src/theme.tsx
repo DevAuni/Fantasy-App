@@ -88,14 +88,13 @@ export function Wordmark({ size, weight = "800" }: { size: number; weight?: "700
   );
 }
 
-// The panels that float on the pitch (points, average and highest): the app's
-// navy, lit from the top like a raised glass panel, with a brighter top edge.
+// The panels that float on the pitch (points, still to play).
 export const PITCH_PANEL = {
-  backgroundColor: "rgba(16, 22, 40, 0.94)",
-  backgroundImage: "linear-gradient(180deg, rgba(38, 48, 80, 0.96) 0%, rgba(18, 24, 44, 0.96) 55%, rgba(10, 14, 28, 0.97) 100%)",
+  // Flat and quiet: a dark see-through surface with a hairline edge, no
+  // gradient, gloss or shadow, so the figures sit on the pitch without shouting.
+  backgroundColor: "rgba(8, 12, 22, 0.72)",
   borderWidth: 1,
-  borderColor: "rgba(255, 255, 255, 0.09)",
-  borderTopColor: "rgba(255, 255, 255, 0.2)",
+  borderColor: "rgba(255, 255, 255, 0.07)",
 } as const;
 
 // A section label: green capitals, widely spaced.

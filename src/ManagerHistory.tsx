@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Easing, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Animated, Easing, Modal, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Gameweek, MemberSquad, PlayerFixture, Row } from "./fpl";
 import { AppSymbol } from "./AppSymbol";
@@ -17,6 +17,8 @@ import { rebuildEstimates } from "./estimateRebuild";
 import { follow, unfollow, useFollowing } from "./following";
 import { FollowButton } from "./FollowingPage";
 import { useAnimatedValue } from "./useAnimatedValue";
+import { loadTopAverages } from "./topAverages";
+import type { TopAverages } from "./topAverages";
 
 type Props = {
   title: string;
@@ -140,7 +142,6 @@ export function ManagerHistory({
   // shared size, and on phones whose pixels don't fall on whole points the
   // rounding added a point every time, so both grew without end.
   const [badgeSize, setBadgeSize] = useState<Size | null>(null);
-  const [statsSize, setStatsSize] = useState<Size | null>(null);
   const [snapshotOpen, setSnapshotOpen] = useState(false);
   // The player whose match is open (tapped on the pitch).
   const [openPlayer, setOpenPlayer] = useState<PlayerMatchTarget | null>(null);
@@ -213,14 +214,9 @@ export function ManagerHistory({
   // The two cards match each other only; the lines under the points card
   // hang below it (they used to stretch the left card to the whole column,
   // which made both cards tall during a gameweek).
-  const columnHeight = badgeSize && statsSize ? Math.max(statsSize.height, badgeSize.height) : null;
-  // Heights only: the average/highest card is wider by nature (two figures
-  // side by side), and the points card keeps its own narrow width.
-  const sharedSize = columnHeight != null ? { width: 0, height: columnHeight } : null;
-  // The two cards stay invisible until they have measured each other, so
-  // they appear at their shared size instead of resizing on screen.
-  const cardsSized =
-    !!badgeSize && (!selectedGwData || !!statsSize);
+  // The points card stays invisible until measured, so it appears at its
+  // size instead of resizing on screen.
+  const cardsSized = !!badgeSize;
   const picks: Row[] =
     live?.picks.map((pick) => {
       // Bench players show their own points; only counted ones are multiplied.
@@ -254,14 +250,22 @@ export function ManagerHistory({
     selectedGwData?.finished && currentData?.history.points != null
       ? currentData.history.points
       : (live?.total ?? 0);
-  // The season total up to the gameweek shown. FPL's own total lags while a
-  // gameweek is in play, so swap its gameweek points for the live ones.
-  const history = currentData?.history;
-  const seasonTotal =
-    history?.totalPoints != null ? history.totalPoints - (history.points ?? 0) + totalPts : null;
   const latestEvent = gameweeks.filter((gw) => gw.finished || gw.isCurrent).pop()?.id;
-  const seasonTotalLabel =
-    latestEvent == null || shownEvent >= latestEvent ? "Total" : `Total after GW ${shownEvent}`;
+  // The top 5%, 10% and 20%'s average (estimated, see topAverages.ts): only
+  // for the latest gameweek, the only one FPL's rank table holds scores for.
+  const [topAverages, setTopAverages] = useState<{ event: number; value: TopAverages } | null>(null);
+  const topEvent = latestEvent != null && shownEvent === latestEvent ? latestEvent : null;
+  useEffect(() => {
+    if (topEvent == null) return;
+    let active = true;
+    loadTopAverages(topEvent).then((value) => {
+      if (active && value) setTopAverages({ event: topEvent, value });
+    });
+    return () => {
+      active = false;
+    };
+  }, [topEvent]);
+  const shownTops = topEvent != null && topAverages?.event === topEvent ? topAverages.value : null;
   const showBlankSquad =
     showBlankSquadOnError &&
     !loading &&
@@ -381,7 +385,7 @@ export function ManagerHistory({
               backgroundColor: pressed ? THEME.surfaceRaised : THEME.surface,
             })}
           >
-            <Text style={{ color: THEME.ink, fontSize: 13.5, fontWeight: "600", fontVariant: ["tabular-nums"] }}>
+            <Text style={{ color: THEME.soft, fontSize: 13.5, fontWeight: "600", fontVariant: ["tabular-nums"] }}>
               {`GW ${selectedEvent}`}
             </Text>
             <AppSymbol
@@ -392,13 +396,16 @@ export function ManagerHistory({
           </Pressable>
         </View>
 
-        {/* Row 2: Team Name with Green Accent Bar & Manager Name */}
+        {/* Row 2: Team Name with Green Accent Bar & Manager Name. The chip
+            beside it is shorter than the name's own line, so playing one
+            never makes the header taller. */}
         <View style={{ flexDirection: "row", alignItems: "center" }}>
           <View style={{ flex: 1 }}>
             <Text
               accessibilityRole="header"
               numberOfLines={1}
-              style={{ color: THEME.ink, fontSize: 17, fontWeight: "700" }}
+              // Quieter than the pitch and the points: the page is about those.
+              style={{ color: THEME.soft, fontSize: 15.5, fontWeight: "600" }}
             >
               {title}
             </Text>
@@ -408,19 +415,6 @@ export function ManagerHistory({
                 style={{ color: THEME.muted, fontSize: 12, marginTop: 1 }}
               >
                 {managerName}
-              </Text>
-            )}
-            {seasonTotal != null && (
-              <Text
-                numberOfLines={1}
-                accessibilityLabel={`${seasonTotalLabel}: ${seasonTotal} points`}
-                style={{ color: THEME.soft, fontSize: 12, marginTop: 3 }}
-              >
-                {`${seasonTotalLabel} `}
-                <Text style={{ color: "#ffd400", fontWeight: "700", fontVariant: ["tabular-nums"] }}>
-                  {seasonTotal.toLocaleString("en-US")}
-                </Text>
-                {" pts"}
               </Text>
             )}
           </View>
@@ -443,18 +437,18 @@ export function ManagerHistory({
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                gap: 6,
+                gap: 5,
                 marginLeft: 10,
-                paddingHorizontal: 10,
-                height: 26,
-                borderRadius: 13,
-                backgroundColor: THEME.accentSoft,
+                paddingHorizontal: 8,
+                height: 20,
+                borderRadius: 10,
+                backgroundColor: "rgba(255, 255, 255, 0.05)",
                 borderWidth: 1,
-                borderColor: THEME.accentLine,
+                borderColor: "rgba(255, 255, 255, 0.1)",
               }}
             >
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: THEME.accent }} />
-              <Text style={{ color: THEME.accent, fontWeight: "700", fontSize: 11, letterSpacing: 0.4 }}>
+              <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: THEME.accent, opacity: 0.7 }} />
+              <Text style={{ color: THEME.soft, fontWeight: "700", fontSize: 10, letterSpacing: 0.3, includeFontPadding: false }}>
                 {CHIP_LABELS[currentData.chip] ?? currentData.chip}
               </Text>
             </View>
@@ -468,6 +462,25 @@ export function ManagerHistory({
             estimates={shownEstimates}
             finished={Boolean(selectedGwData?.finished)}
           />
+        )}
+        {/* The gameweek across all of FPL: average, highest (opens that
+            team) and this team's rank for the week. Above the pitch, so the
+            pitch holds only this team's own points. */}
+        {!!selectedGwData && (
+          <View style={{ marginTop: 8 }}>
+            <GameweekStats
+              event={selectedGwData.id}
+              gameweekRank={!stale ? (currentData?.history.rank ?? null) : null}
+              tops={shownTops}
+              average={selectedGwData.averageScore ?? null}
+              highest={selectedGwData.highestScore ?? null}
+              onOpenHighest={
+                onViewEntry && selectedGwData.highestEntry && selectedGwData.highestEntry !== entry
+                  ? () => onViewEntry(selectedGwData.highestEntry as number, selectedGwData.id)
+                  : undefined
+              }
+            />
+          </View>
         )}
       </View>
 
@@ -560,82 +573,36 @@ export function ManagerHistory({
                   >
                     <PointsBadge gameweek={shownEvent} points={currentData ? totalPts : null} live={isLive} />
                   </View>
-                  {selectedGwData && (
-                    <View
-                      onLayout={(event) => {
-                        const layout = event.nativeEvent.layout;
-                        setStatsSize((size) => sameSize(size, layout));
-                      }}
-                    >
-                      <GameweekStats
-                        size={null}
-                        average={selectedGwData.averageScore ?? null}
-                        highest={selectedGwData.highestScore ?? null}
-                      />
-                    </View>
-                  )}
                 </View>
                 <View
                   pointerEvents="none"
                   style={{ position: "absolute", top: 8, right: 8, zIndex: 10, opacity: cardsSized ? 1 : 0 }}
                 >
                   <PointsBadge
-                    minSize={sharedSize}
                     gameweek={shownEvent}
                     points={currentData ? totalPts : null}
                     live={isLive}
                     // Pulses only while one of this team's players has a match on.
                     blink={!!currentData && clubsPlaying(picks.map((pick) => pick.teamId), currentData.fixtures ?? [])}
                   />
-                  {currentData && (isLive || (currentData.history.transferCost ?? 0) > 0) && (
-                    <View
-                      style={{
-                        marginTop: STATUS_GAP,
-                        alignSelf: "flex-end",
-                        alignItems: "flex-end",
-                        gap: 2,
-                      }}
-                    >
-                      {isLive && live && (
-                        <Text style={STATUS_TEXT}>
-                          {live.stillToPlay > 0
-                            ? `${live.stillToPlay} still to play`
-                            : "All played"}
-                        </Text>
-                      )}
-                      {(currentData.history.transferCost ?? 0) > 0 && (
-                        <Text style={[STATUS_TEXT, { color: "#ff8a9c" }]}>
-                          {`−${currentData.history.transferCost} hit`}
-                        </Text>
-                      )}
+                  {currentData && (currentData.history.transferCost ?? 0) > 0 && (
+                    <View style={{ marginTop: STATUS_GAP, alignSelf: "flex-end" }}>
+                      <Text style={[STATUS_TEXT, { color: "#ff8a9c" }]}>
+                        {`−${currentData.history.transferCost} hit`}
+                      </Text>
                     </View>
                   )}
                 </View>
-                <View
-                  pointerEvents="box-none"
-                  style={{
-                    position: "absolute",
-                    top: 8,
-                    left: 8,
-                    zIndex: 10,
-                    alignItems: "flex-start",
-                    gap: 6,
-                    opacity: cardsSized ? 1 : 0,
-                  }}
-                >
-                  {selectedGwData && (
-                    <GameweekStats
-                      size={sharedSize}
-                      average={selectedGwData.averageScore ?? null}
-                      highest={selectedGwData.highestScore ?? null}
-                      onOpenHighest={
-                        onViewEntry && selectedGwData.highestEntry && selectedGwData.highestEntry !== entry
-                          ? () => onViewEntry(selectedGwData.highestEntry as number, selectedGwData.id)
-                          : undefined
-                      }
-                    />
-                  )}
-                </View>
+                {/* Top left, while the gameweek is on: how many of this
+                    team's players still have to play. */}
+                {isLive && !!live && (
+                  <View
+                    pointerEvents="none"
+                    style={{ position: "absolute", top: 8, left: 8, zIndex: 10, opacity: cardsSized ? 1 : 0 }}
+                  >
+                    <StillToPlayCard count={live.stillToPlay} height={badgeSize?.height ?? null} />
+                  </View>
+                )}
               </>
             }
           />
@@ -700,58 +667,24 @@ export function ManagerHistory({
 }
 
 
-// The gameweek's average and highest score across all FPL teams, in the
-// pitch's top-left corner. Tapping the highest opens that team.
-function GameweekStats({
-  size,
-  average,
-  highest,
-  onOpenHighest,
-}: {
-  // The size both cards share (the larger of the two), once measured.
-  size: { width: number; height: number } | null;
-  average: number | null;
-  highest: number | null;
-  onOpenHighest?: () => void;
-}) {
-  // FPL reports 0 before a gameweek has scores.
-  const avg = average != null && average > 0 ? String(average) : "—";
-  const top = highest != null && highest > 0 ? String(highest) : "—";
-  const canOpen = !!onOpenHighest && top !== "—";
-  const label = {
-    color: THEME.soft,
-    fontSize: 6.5,
-    lineHeight: 8,
-    fontWeight: "600" as const,
-    // Tight enough to keep the card narrow; the words are unchanged.
-    letterSpacing: 0.5,
-    includeFontPadding: false,
-  };
-  const value = {
-    color: THEME.ink,
-    fontSize: 12,
-    lineHeight: 13,
-    fontWeight: "700" as const,
-    fontVariant: ["tabular-nums" as const],
-    includeFontPadding: false,
-  };
-  // Average and highest side by side (stacked, the card stood twice as tall
-  // as it needed to); each half centres its text in any extra height.
-  const half = {
-    flexGrow: 1,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    paddingHorizontal: 6,
-    paddingVertical: 6,
-  };
+// Top left of the pitch while the gameweek is on: how many of this team's
+// players still have to play. Built like the points card in the other corner
+// (same panel, layout and height): label, number, accent line, caption.
+function StillToPlayCard({ count, height }: { count: number; height: number | null }) {
+  const done = count <= 0;
   return (
     <View
+      accessible
+      accessibilityLabel={done ? "All players have played" : `${count} ${count === 1 ? "player" : "players"} still to play`}
       style={{
-        // As tall as the points card beside it (the taller of the two).
-        flexDirection: "row",
-        minHeight: size?.height,
+        minWidth: 44,
+        minHeight: height ?? undefined,
+        paddingHorizontal: 9,
+        paddingTop: 7,
+        paddingBottom: 7,
         borderRadius: 10,
-        overflow: "hidden",
+        alignItems: "center",
+        justifyContent: "center",
         ...PITCH_PANEL,
         shadowColor: "#000",
         shadowOpacity: 0.4,
@@ -760,34 +693,276 @@ function GameweekStats({
         elevation: 8,
       }}
     >
-      <View
-        accessible
-        accessibilityLabel={`Average score: ${avg === "—" ? "not available yet" : `${avg} points`}`}
-        style={half}
+      <Text
+        maxFontSizeMultiplier={1.2}
+        style={{ color: THEME.accent, fontSize: 7, fontWeight: "600", letterSpacing: 1.4, includeFontPadding: false }}
       >
-        <Text maxFontSizeMultiplier={1.2} style={label}>AVERAGE</Text>
-        <Text maxFontSizeMultiplier={1.2} style={[value, { marginTop: 2 }]}>{avg}</Text>
-      </View>
-      <View style={{ width: 1, marginVertical: 8, backgroundColor: "rgba(255, 255, 255, 0.1)" }} />
+        PLAYERS
+      </Text>
+      <Text
+        maxFontSizeMultiplier={1.2}
+        style={{
+          // Nobody left: a plain 0, dimmed, as the gameweek's done for this team.
+          color: done ? THEME.muted : "#ffd400",
+          fontSize: 18,
+          lineHeight: 21,
+          fontWeight: "700",
+          marginTop: 4,
+          fontVariant: ["tabular-nums"],
+          includeFontPadding: false,
+        }}
+      >
+        {done ? "0" : String(count)}
+      </Text>
+      <View style={{ width: 12, height: 2, borderRadius: 1, backgroundColor: THEME.accent, marginTop: 4 }} />
+      <Text
+        maxFontSizeMultiplier={1.2}
+        style={{
+          color: THEME.soft,
+          fontSize: 6.5,
+          fontWeight: "600",
+          letterSpacing: 1.3,
+          marginTop: 4,
+          includeFontPadding: false,
+        }}
+      >
+        TO PLAY
+      </Text>
+    </View>
+  );
+}
+
+// The gameweek across all FPL teams, in a bar above the pitch styled like
+// Home's summary bar: the average, the highest (tapping it opens that team)
+// and, for the latest gameweek, the top 5/10/20%'s average (estimated).
+function StripLabel({ children, color = THEME.muted }: { children: string; color?: string }) {
+  return (
+    <Text
+      numberOfLines={1}
+      // Never "…": a label that doesn't fit shrinks a little instead, and is
+      // never the part that gives way (the figure beside it shrinks first).
+      adjustsFontSizeToFit
+      minimumFontScale={0.75}
+      ellipsizeMode="clip"
+      maxFontSizeMultiplier={1.15}
+      style={{ flexShrink: 0, color, fontSize: 8, fontWeight: "800", letterSpacing: 0.3, includeFontPadding: false }}
+    >
+      {children}
+    </Text>
+  );
+}
+
+function StripValue({ children, color = THEME.soft }: { children: string; color?: string }) {
+  return (
+    <Text
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.7}
+      ellipsizeMode="clip"
+      maxFontSizeMultiplier={1.15}
+      style={{ flexShrink: 1, color, fontSize: 13.5, lineHeight: 17, fontWeight: "700", fontVariant: ["tabular-nums"], includeFontPadding: false }}
+    >
+      {children}
+    </Text>
+  );
+}
+
+// A rank, easy to take in (as on Home): 1.2M, 523k; below 10,000 in full.
+const shortRank = (rank: number) =>
+  rank >= 1_000_000
+    ? `${(rank / 1_000_000).toFixed(rank >= 10_000_000 ? 1 : 2).replace(/\.?0+$/, "")}M`
+    : rank >= 10_000
+      ? `${Math.round(rank / 1000)}k`
+      : rank.toLocaleString("en-US");
+
+// On a cell that can be tapped: an arrow in a soft green, a hint of the
+// accent so it reads as tappable without drawing the eye from the pitch.
+function TapHint() {
+  return (
+    <AppSymbol
+      name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }}
+      color="rgba(0, 217, 130, 0.7)"
+      size={15}
+      heavy
+    />
+  );
+}
+
+const StripDivider = () => <View style={{ width: 1, marginVertical: 7, backgroundColor: "rgba(255, 255, 255, 0.12)" }} />;
+
+function GameweekStats({
+  event,
+  gameweekRank = null,
+  tops = null,
+  average,
+  highest,
+  onOpenHighest,
+}: {
+  event: number;
+  // This team's rank for the gameweek alone, by its points that week (FPL's
+  // figure; the season's overall rank is on Home).
+  gameweekRank?: number | null;
+  // The top 5%, 10% and 20%'s average (estimated), when known.
+  tops?: TopAverages | null;
+  average: number | null;
+  highest: number | null;
+  onOpenHighest?: () => void;
+}) {
+  // FPL reports 0 before a gameweek has scores.
+  const avg = average != null && average > 0 ? String(average) : "—";
+  const top = highest != null && highest > 0 ? String(highest) : "—";
+  const canOpen = !!onOpenHighest && top !== "—";
+  const [topsOpen, setTopsOpen] = useState(false);
+  // Narrow cells, so all five fit across the narrowest phones.
+  // One line per cell: the label, then its figure.
+  const cell = { flex: 1, justifyContent: "center" as const, paddingHorizontal: 8, paddingVertical: 4 };
+  const line = { flex: 1, flexDirection: "row" as const, alignItems: "center" as const, gap: 5, minWidth: 0 };
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "stretch",
+        minHeight: 32,
+        borderRadius: 10,
+        // A light panel, quieter than Home's summary bar: here the pitch
+        // and the points card come first.
+        backgroundColor: "rgba(255, 255, 255, 0.03)",
+        borderWidth: 1,
+        borderColor: THEME.line,
+        overflow: "hidden",
+      }}
+    >
+      {/* Tapping the average (when known) shows the top 5%, 10% and 20%'s
+          average in a small popup. */}
+      <Pressable
+        onPress={() => setTopsOpen(true)}
+        disabled={!tops}
+        accessibilityRole={tops ? "button" : undefined}
+        accessibilityLabel={`Gameweek ${event} average score: ${avg === "—" ? "not available yet" : `${avg} points`}`}
+        accessibilityHint={tops ? "Shows the top 5, 10 and 20 percent's average" : undefined}
+        android_ripple={{ color: "rgba(255, 255, 255, 0.06)" }}
+        style={({ pressed }) => ({
+          ...cell,
+          flexDirection: "row",
+          alignItems: "center",
+          backgroundColor: pressed ? "rgba(255, 255, 255, 0.05)" : "transparent",
+        })}
+      >
+        <View style={line}>
+          <StripLabel>{`GW ${event} AVG`}</StripLabel>
+          <StripValue>{avg}</StripValue>
+        </View>
+        {!!tops && (
+          <TapHint />
+        )}
+      </Pressable>
+      <StripDivider />
       <Pressable
         onPress={onOpenHighest}
         disabled={!canOpen}
         accessibilityRole={canOpen ? "button" : undefined}
         accessibilityLabel={`Highest score: ${top === "—" ? "not available yet" : `${top} points`}`}
         accessibilityHint={canOpen ? "Shows the team that scored it" : undefined}
+        android_ripple={{ color: "rgba(255, 255, 255, 0.06)" }}
         style={({ pressed }) => ({
-          ...half,
-          backgroundColor: pressed ? THEME.accentSoft : "transparent",
+          ...cell,
+          flexDirection: "row",
+          alignItems: "center",
+          backgroundColor: pressed ? "rgba(255, 255, 255, 0.05)" : "transparent",
         })}
       >
-        <Text maxFontSizeMultiplier={1.2} style={label}>HIGHEST</Text>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 1, marginTop: 2 }}>
-          <Text maxFontSizeMultiplier={1.2} style={[value, { color: canOpen ? THEME.accent : THEME.ink }]}>{top}</Text>
-          {canOpen && (
-            <AppSymbol name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }} color={THEME.accent} size={11} />
-          )}
+        <View style={line}>
+          <StripLabel>HIGHEST</StripLabel>
+          <StripValue>{top}</StripValue>
         </View>
+        {canOpen && (
+          <TapHint />
+        )}
       </Pressable>
+      <StripDivider />
+      {/* This team's rank for the gameweek's points alone: 1.2M, 523k;
+          below 10,000 in full. */}
+      <View
+        accessible
+        accessibilityLabel={
+          gameweekRank
+            ? `Rank for gameweek ${event} points: ${gameweekRank}`
+            : "Gameweek rank not available yet"
+        }
+        style={[cell, line, { flex: 1.25 }]}
+      >
+        <StripLabel>{`GW ${event} RANK`}</StripLabel>
+        <StripValue>{gameweekRank ? shortRank(gameweekRank) : "—"}</StripValue>
+      </View>
+      <Modal visible={topsOpen && !!tops} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setTopsOpen(false)}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          onPress={() => setTopsOpen(false)}
+          style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32, backgroundColor: "rgba(3, 5, 12, 0.6)" }}
+        >
+          {!!tops && (
+            <Pressable
+              onPress={() => {}}
+              accessibilityViewIsModal
+              style={{
+                width: "100%",
+                maxWidth: 300,
+                padding: 16,
+                borderRadius: 16,
+                backgroundColor: THEME.surfaceRaised,
+                borderWidth: 1,
+                borderColor: "rgba(255, 255, 255, 0.08)",
+              }}
+            >
+              <Text accessibilityRole="header" style={{ color: THEME.ink, fontSize: 15, fontWeight: "700" }}>
+                {`GW ${event} averages`}
+              </Text>
+              <Text style={{ color: THEME.muted, fontSize: 11.5, marginTop: 2, marginBottom: 10 }}>
+                {"By overall rank. Top shares are estimated from a sample of FPL's rankings."}
+              </Text>
+              {(
+                [
+                  ["All managers", avg],
+                  ["Top 5%", String(tops.top5)],
+                  ["Top 10%", String(tops.top10)],
+                  ["Top 20%", String(tops.top20)],
+                ] as const
+              ).map(([name, score], index) => (
+                <View
+                  key={name}
+                  accessible
+                  accessibilityLabel={`${name}: ${score} points`}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    paddingVertical: 9,
+                    borderTopWidth: index === 0 ? 0 : 1,
+                    borderTopColor: THEME.line,
+                  }}
+                >
+                  <Text style={{ flex: 1, color: THEME.soft, fontSize: 13.5 }}>{name}</Text>
+                  <Text style={{ color: THEME.ink, fontSize: 15, fontWeight: "800", fontVariant: ["tabular-nums"] }}>{score}</Text>
+                </View>
+              ))}
+              <Pressable
+                onPress={() => setTopsOpen(false)}
+                accessibilityRole="button"
+                style={({ pressed }) => ({
+                  marginTop: 10,
+                  height: 40,
+                  borderRadius: 20,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: pressed ? THEME.surface : "rgba(255, 255, 255, 0.06)",
+                })}
+              >
+                <Text style={{ color: THEME.ink, fontSize: 13.5, fontWeight: "700" }}>Close</Text>
+              </Pressable>
+            </Pressable>
+          )}
+        </Pressable>
+      </Modal>
     </View>
   );
 }

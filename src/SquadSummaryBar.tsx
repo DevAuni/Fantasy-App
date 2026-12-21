@@ -57,7 +57,7 @@ function Label({ children, color = MUTED, compact = false }: { children: string;
   );
 }
 
-function Value({ children, color = THEME.ink, compact = false }: { children: string; color?: string; compact?: boolean }) {
+function Value({ children, color = THEME.soft, compact = false }: { children: string; color?: string; compact?: boolean }) {
   return (
     <Text
       numberOfLines={1}
@@ -68,7 +68,7 @@ function Value({ children, color = THEME.ink, compact = false }: { children: str
         color,
         fontSize: compact ? 12.5 : 14,
         lineHeight: compact ? 14 : 18,
-        fontWeight: "900",
+        fontWeight: "700",
         includeFontPadding: false,
       }}
     >
@@ -106,7 +106,8 @@ export function SquadSummaryBar({
         alignItems: "stretch",
         ...(compact ? { height: 28 } : { minHeight: 42 }),
         borderRadius: compact ? 10 : 12,
-        backgroundColor: THEME.surface,
+        // Quiet, like the points page's strip: the pitch comes first.
+        backgroundColor: "rgba(255, 255, 255, 0.03)",
         borderWidth: 1,
         borderColor: THEME.line,
         overflow: "hidden",
@@ -134,18 +135,20 @@ export function SquadSummaryBar({
             {live && (
               <LiveDot color={GREEN} />
             )}
-            <Label color={GREEN} compact={compact}>
+            <Label compact={compact}>
               {live ? "LIVE PTS" : gwLabel}
             </Label>
           </View>
-          <Value compact={compact} color={gameweekPoints != null && gameweekPoints < 0 ? RED : THEME.ink}>
+          <Value compact={compact} color={gameweekPoints != null && gameweekPoints < 0 ? RED : THEME.soft}>
             {gameweekPoints == null ? "—" : formatNumber(gameweekPoints)}
           </Value>
         </View>
         <AppSymbol
           name={{ ios: "chevron.right", android: "chevron_right", web: "chevron_right" }}
-          color={GREEN}
+          // Soft green, like the tap hints on the points page.
+          color="rgba(0, 217, 130, 0.7)"
           size={compact ? 13 : 16}
+          heavy
         />
       </Pressable>
 

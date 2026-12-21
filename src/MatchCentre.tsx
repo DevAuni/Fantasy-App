@@ -55,6 +55,25 @@ function CardMark({ color }: { color: string }) {
   return <View style={{ width: 7, height: 10, borderRadius: 1.5, backgroundColor: color }} />;
 }
 
+// Home or away, beside a team's name on the side facing the score.
+function VenueTag({ home }: { home: boolean }) {
+  return (
+    <View
+      accessible={false}
+      style={{
+        width: 16,
+        height: 16,
+        borderRadius: 4,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "rgba(255, 255, 255, 0.07)",
+      }}
+    >
+      <Text style={{ color: MUTED, fontSize: 9, fontWeight: "800", includeFontPadding: false }}>{home ? "H" : "A"}</Text>
+    </View>
+  );
+}
+
 const pad = (n: number) => String(n).padStart(2, "0");
 export const isLive = (f: Fixture) => f.started && !f.finished_provisional;
 
@@ -453,7 +472,7 @@ export function MatchCentre({
                         onPress={() => setOpen((current) => (current === fixture.id ? null : fixture.id))}
                         accessibilityRole="button"
                         accessibilityState={{ expanded }}
-                        accessibilityLabel={`${home?.name ?? "?"} ${scored ? fixture.team_h_score : ""} ${away?.name ?? "?"} ${scored ? fixture.team_a_score : ""}, ${
+                        accessibilityLabel={`${home?.name ?? "?"} (home) ${scored ? fixture.team_h_score : ""} ${away?.name ?? "?"} (away) ${scored ? fixture.team_a_score : ""}, ${
                           state.live ? `live, ${state.text}` : state.text === "FT" ? "full time" : `kick-off ${state.text}`
                         }. Show match details`}
                         style={({ pressed }) => ({
@@ -465,9 +484,12 @@ export function MatchCentre({
                           backgroundColor: pressed ? "rgba(255,255,255,0.04)" : "transparent",
                         })}
                       >
-                        <Text numberOfLines={1} style={{ flex: 1, color: INK, fontSize: 12.5, fontWeight: "600", textAlign: "right" }}>
-                          {home?.name ?? "?"}
-                        </Text>
+                        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6 }}>
+                          <Text numberOfLines={1} style={{ flexShrink: 1, color: INK, fontSize: 12.5, fontWeight: "600", textAlign: "right" }}>
+                            {home?.name ?? "?"}
+                          </Text>
+                          <VenueTag home />
+                        </View>
                         <View style={{ width: 64, alignItems: "center" }}>
                           {scored ? (
                             <Text style={{ color: INK, fontSize: 15, fontWeight: "700", fontVariant: ["tabular-nums"] }}>
@@ -482,9 +504,12 @@ export function MatchCentre({
                             </Text>
                           )}
                         </View>
-                        <Text numberOfLines={1} style={{ flex: 1, color: INK, fontSize: 12.5, fontWeight: "600" }}>
-                          {away?.name ?? "?"}
-                        </Text>
+                        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6 }}>
+                          <VenueTag home={false} />
+                          <Text numberOfLines={1} style={{ flexShrink: 1, color: INK, fontSize: 12.5, fontWeight: "600" }}>
+                            {away?.name ?? "?"}
+                          </Text>
+                        </View>
                       </Pressable>
                       {scored && (
                         <Pressable
